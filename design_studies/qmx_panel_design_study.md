@@ -26,8 +26,13 @@ demodulated, and the operating manual says that mode is not suitable for WSJT-X.
 | QMX filters | Used | Replaced by ours for PC audio |
 | DSP to write | Almost none | SSB demodulator, CW filter, level control |
 
-**Proposal.** Support both behind one "Panadapter" switch. Build A first, because
+**Decided.** Support both behind one "Panadapter" switch. Build A first, because
 it is small and proves CAT, audio and TCI. Then add B.
+
+The Tab5 panadapter works in mode B all the time. It demodulates FT8 and
+listening audio from the I/Q, transmits FT8 with `TA` commands instead of USB
+audio, and reads the QMX's CW decoder with `TB;`. This is from reading its
+source, not from running it.
 
 The audio code has one input (the QMX) and one stage that either passes audio
 through or demodulates I/Q. Everything after it (speakers, TCI) is the same.
@@ -97,11 +102,11 @@ The cost: maxibitx's C filters and decoder are not reused directly.
 
 ```
 qmx_panel/
-  README.md  LICENSE  CLAUDE.md  .gitattributes
-  docs/        design_study.md, later ARCHITECTURE.md and a user manual
-  qmx_panel/   radio.py  audio.py  tci.py  spectrum.py  panel.py
-  tests/       includes a fake QMX that answers CAT, so tests run without a radio
-  tools/       bench scripts
+  README.md  LICENSE  requirements.txt  .gitattributes  .gitignore
+  design_studies/  this study
+  qmx_panel/       later: radio.py  audio.py  tci.py  spectrum.py  panel.py
+  tests/           later: includes a fake QMX that answers CAT
+  tools/           qmx_bench.py
 ```
 
 License: GPL-3.0, matching maxibitx.
@@ -110,7 +115,7 @@ License: GPL-3.0, matching maxibitx.
 
 | Step | Content | Done when |
 |---|---|---|
-| 0 | Bench script (section 9) | The open questions have answers |
+| 0 | `tools/qmx_bench.py` (section 9) | The open questions have answers |
 | 1 | `radio.py` and a basic panel: band, frequency, mode, S-meter | The panel and the radio's display stay in step |
 | 2 | Audio pass-through to speakers | Receive audio is clean and stays so |
 | 3 | TCI control | Log4OM follows frequency and mode |
@@ -121,7 +126,8 @@ License: GPL-3.0, matching maxibitx.
 
 ## 9. Bench questions
 
-Transmit tests go into a dummy load.
+Transmit tests go into a dummy load. `tools/qmx_bench.py` covers 1 to 7;
+question 8 waits for the audio pass-through in step 2.
 
 1. Which COM port and audio devices does Windows show, and can the program find
    them without being told?
@@ -136,11 +142,12 @@ Transmit tests go into a dummy load.
 8. How long is the delay from the radio to the PC speakers? For CW sending, the
    QMX headphones are likely the better monitor.
 
-## 10. Decisions needed
+## 10. Decisions
 
-1. Panadapter: both modes as proposed in section 2, or only one?
-2. Python or C?
-3. SSB in phase 2: PC microphone only, or also a microphone at the radio?
+- Panadapter switch with both modes: agreed.
+- Python: proposed in section 6, assumed from here on.
+- Open: in phase 2, SSB from the PC microphone only, or also a microphone at
+  the radio?
 
 ## Sources
 
