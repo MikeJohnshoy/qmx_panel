@@ -1,7 +1,6 @@
 # qmx_panel by KB2ML
 
-A QMX+ remote control panel for Windows: one USB-C cable to the radio, TCI
-for other programs.
+A QMX+ remote control panel for Windows: one USB-C cable to the radio. No hardware or software mods on the QMX+.
 
 **Status: design and bench testing.** There is no panel yet. The plan is in
 [the design study](design_studies/qmx_panel_design_study.md).
