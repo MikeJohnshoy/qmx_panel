@@ -3,7 +3,7 @@
 A QMX+ remote control panel for Windows: one USB-C cable to the radio, no hardware or software mods on the QMX+.
 Your key and headphones still plug directly into the QMX+.
 
-qmx_panel will give you
+**qmx_panel** will give you
 - a gui alternative to QMX+ knob tapping and spinning
 - a panadaptor in all operating modes
 - a TCI interface for logging and digital communications apps of your choice
