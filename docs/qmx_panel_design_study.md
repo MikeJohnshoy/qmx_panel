@@ -7,12 +7,11 @@ Status: draft for discussion, 2026-12-11. Nothing here has been run against a QM
 A Windows program that operates a QMX+ over one USB-C cable, modeled on maxibitx,
 and offers TCI to other programs such as Log4OM and WSJT-X.
 
-- Use the QMX+ native software for receive, transmit and keying wherever possible
+- Use the QMX+ native DSP software for receive, transmit and keying wherever possible
 - view and modify the menu settings for the QMX+ from the new panel
 - model the control panel and interface after the panel in https://github.com/MikeJohnshoy/maxibitx
 - Phase 1: CW and FT8. Phase 2: SSB voice.
-- Target the newest QMX firmware (1_04_015 when this was written, according to a
-  third-party firmware tracker).
+- Target the newest QMX firmware (1_04_015 when this was written, but expect periodic updates).
 
 ## 2. The main constraint: one USB audio stream
 
