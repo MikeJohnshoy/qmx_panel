@@ -2,7 +2,7 @@
 """
 qmx_bench.py - answer the open questions about a QMX+ on a Windows PC.
 
-See design_studies/qmx_panel_design_study.md, "Bench questions".
+See docs/qmx_panel_design_study.md, "Bench questions".
 
 It transmits only with --tx, and then only after you confirm a dummy load.
 CAT commands end with ';' and must never carry CR or LF: a carriage return

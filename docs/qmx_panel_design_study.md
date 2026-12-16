@@ -103,7 +103,7 @@ The cost: maxibitx's C filters and decoder are not reused directly.
 ```
 qmx_panel/
   README.md  LICENSE  requirements.txt  .gitattributes  .gitignore
-  design_studies/  this study
+  docs/            this study
   qmx_panel/       later: radio.py  audio.py  tci.py  spectrum.py  panel.py
   tests/           later: includes a fake QMX that answers CAT
   tools/           qmx_bench.py

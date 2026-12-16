@@ -10,7 +10,7 @@ Your key and headphones still plug directly into the QMX+.
 - completely 'hands off' the QMX+ receive and transmit signal processing chain
 
 **Status: design and bench testing.** There is no panel yet. The plan is in
-[the design study](design_studies/qmx_panel_design_study.md).
+[the design study](docs/qmx_panel_design_study.md).
 
 ## Bench test
 
