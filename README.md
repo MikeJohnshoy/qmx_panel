@@ -3,10 +3,11 @@
 QMX+ remote control panel for Windows: one USB-C cable to the radio, no hardware or software mods on the QMX+.
 Your key and headphones still plug directly into the QMX+.
 
-**qmx_panel** will give you
+**qmx_panel** is:
 - a gui alternative to QMX+ knob tapping and spinning
 - a panadaptor in all operating modes
 - a TCI interface for logging and digital communications apps of your choice
+- completely 'hands off' the QMX+ receive and transmit signal processing chain
 
 **Status: design and bench testing.** There is no panel yet. The plan is in
 [the design study](design_studies/qmx_panel_design_study.md).
@@ -44,6 +45,7 @@ Your key and headphones still plug directly into the QMX+.
 The script puts the frequency, mode and I/Q setting back when it ends. It
 writes `qmx_bench_log.txt` and `iq_capture.wav` to the current folder.
 
-## License
+## Credits
 
-GPL-3.0. See [LICENSE](LICENSE).
+- Hans Summers and everyone at QRP Labs for (finally) building me the radios I wanted when I was 15 years old
+- 
