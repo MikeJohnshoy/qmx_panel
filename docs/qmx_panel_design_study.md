@@ -4,7 +4,7 @@ Status: draft for discussion, 2026-12-11. Nothing here has been run against a QM
 
 ## 1. Goal
 
-A Windows program that operates a QMX+ over one USB-C cable, modeled on maxibitx,
+A Windows program that operates a QMX+ over one USB-C cable, a gui modeled on maxibitx,
 and offers TCI to other programs such as Log4OM and WSJT-X.
 
 - Use the QMX+ native DSP software for receive, transmit and keying wherever possible
