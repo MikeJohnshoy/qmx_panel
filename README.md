@@ -47,5 +47,5 @@ writes `qmx_bench_log.txt` and `iq_capture.wav` to the current folder.
 
 ## Credits
 
-- Hans Summers and everyone at QRP Labs for (finally) building me the radios I wanted when I was 15 years old
+- Hans Summers and everyone at QRP Labs for building me the radios I wanted when I was 15 years old
 - 
