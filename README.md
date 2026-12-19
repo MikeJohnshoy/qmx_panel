@@ -1,4 +1,4 @@
-# qmx_panel by KB2ML
+# qmxPanel by KB2ML
 
 QMX+ remote control panel for Windows: one USB-C cable to the radio, no hardware or software mods on the QMX+.
 Your key and headphones still plug directly into the QMX+.
