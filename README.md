@@ -5,8 +5,8 @@ Your key and headphones still plug directly into the QMX+.
 
 **qmx_panel** is:
 - a gui alternative to QMX+ knob tapping and spinning
-- a panadaptor in all operating modes
-- a TCI interface for logging and digital communications apps of your choice
+- a panadaptor and intuitive controls in all operating modes
+- a TCI interface for external logging and digital communications apps of your choice
 - completely 'hands off' the QMX+ receive and transmit signal processing chain
 
 **Status: design and bench testing.** There is no panel yet. The plan is in
