@@ -1,3 +1,4 @@
 __pycache__/
 qmx_bench_log.txt
 *.wav
+qmx_term_capture_*/
