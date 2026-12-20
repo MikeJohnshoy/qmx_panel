@@ -1,16 +1,10 @@
 # qmx_panel by KB2ML
 
-QMX+ remote control panel for Windows: one USB-C cable to the radio, no hardware or software mods on the QMX+.
-Your key and headphones still plug directly into the QMX+.
+A QMX+ remote control panel for Windows: one USB-C cable to the radio, TCI
+for other programs.
 
-**qmx_panel** is:
-- a gui alternative to QMX+ knob tapping and spinning
-- a panadaptor and intuitive controls in all operating modes
-- a TCI interface for external logging and digital communications apps of your choice
-- completely 'hands off' the QMX+ receive and transmit signal processing chain
-
-**Status: design and bench testing.** There is no panel yet. The plan is in
-[the design study](docs/qmx_panel_design_study.md).
+**Status: design and bench testing.** The first piece is the Settings > Radio menu outline. There is no operating panel yet. The plan is in
+[the design study](design_studies/qmx_panel_design_study.md).
 
 ## Bench test
 
@@ -45,7 +39,23 @@ Your key and headphones still plug directly into the QMX+.
 The script puts the frequency, mode and I/Q setting back when it ends. It
 writes `qmx_bench_log.txt` and `iq_capture.wav` to the current folder.
 
-## Credits
+## Menu outline (Settings > Radio)
 
-- Hans Summers and everyone at QRP Labs for building the radios I wanted when I was 15 years old
-- 
+    py -m qmx_panel
+
+Opens a window with the QMX menus as a collapsible outline. It starts from a
+sample taken from the manual. "Read from radio" reads the real menus over the
+QMX terminal port and caches them. CAT pauses while it reads. It only reads;
+it changes nothing, and it never enters Hardware tests, Factory reset or
+Update firmware.
+
+Before the first real read, run the capture tool and send me the output folder:
+
+    py tools\qmx_term_capture.py --port COM3 --shallow
+    py tools\qmx_term_capture.py --port COM3
+
+Tests (no radio needed): `py -m unittest discover -s tests`
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).
