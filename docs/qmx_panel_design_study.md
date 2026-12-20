@@ -4,14 +4,14 @@ Status: draft for discussion, 2026-12-11. Nothing here has been run against a QM
 
 ## 1. Goal
 
-A Windows program that operates a QMX+ over one USB-C cable, a gui modeled on maxibitx,
+A Windows program that operates a QMX+ over one USB-C cable, modeled on maxibitx,
 and offers TCI to other programs such as Log4OM and WSJT-X.
 
-- Use the QMX+ native DSP software for receive, transmit and keying wherever possible
-- view and modify the menu settings for the QMX+ from the new panel
-- model the control panel and interface after the panel in https://github.com/MikeJohnshoy/maxibitx
+- Use the QMX+ for receive, transmit and keying wherever it can do the job.
+- Show a panadapter.
 - Phase 1: CW and FT8. Phase 2: SSB voice.
-- Target the newest QMX firmware (1_04_015 when this was written, but expect periodic updates).
+- Target the newest QMX firmware (1_04_015 when this was written, according to a
+  third-party firmware tracker).
 
 ## 2. The main constraint: one USB audio stream
 
@@ -103,26 +103,36 @@ The cost: maxibitx's C filters and decoder are not reused directly.
 ```
 qmx_panel/
   README.md  LICENSE  requirements.txt  .gitattributes  .gitignore
-  docs/            this study
-  qmx_panel/       later: radio.py  audio.py  tci.py  spectrum.py  panel.py
-  tests/           later: includes a fake QMX that answers CAT
-  tools/           qmx_bench.py
+  design_studies/  this study
+  qmx_panel/       radio.py term.py menu_model.py menu_reader.py settings_view.py
+                   later: audio.py tci.py spectrum.py panel.py
+  data/            menu_sample_1_02_000a.json
+  tests/           fake_qmx.py (CAT and terminal menus), test_menu.py
+  tools/           qmx_bench.py  qmx_term_capture.py
 ```
 
 License: GPL-3.0, matching maxibitx.
 
 ## 8. Build order
 
+Changed 2026-12-20: the Settings > Radio menu outline comes first, see
+`qmx_settings_menu_study.md`. It needs only the serial port, so it can be built
+and tested before the audio and TCI questions are answered.
+
 | Step | Content | Done when |
 |---|---|---|
-| 0 | `tools/qmx_bench.py` (section 9) | The open questions have answers |
-| 1 | `radio.py` and a basic panel: band, frequency, mode, S-meter | The panel and the radio's display stay in step |
-| 2 | Audio pass-through to speakers | Receive audio is clean and stays so |
-| 3 | TCI control | Log4OM follows frequency and mode |
-| 4 | TCI audio and PTT | An FT8 contact is made |
-| 5 | CW macros, typed text, decoded text | A CW contact is made from the panel |
-| 6 | I/Q mode: panadapter, demodulation, click to tune | FT8 and CW still work with it on |
-| Phase 2 | SSB voice from the PC microphone | |
+| 1 | Menu reader against a fake QMX terminal: `term.py`, `menu_model.py`, `menu_reader.py`, the outline window | Tests pass (done) |
+| 2 | `tools/qmx_term_capture.py` on the real radio (read-only) | Captures saved; the parser's assumptions are confirmed or fixed |
+| 3 | Read the real tree, cache it per firmware version, show current values | The outline matches the radio's own menus |
+| 4 | Editing: lists, yes/no and numbers, then text. Hardware tests, Factory reset and Update firmware stay locked | A changed value shows on the radio |
+| 5 | Second serial port, so menus and CAT can work together | Menu open while the dial keeps tuning |
+| 6 | `tools/qmx_bench.py` tests that are still open: `--find`, transmit (section 9) | Bench questions answered |
+| 7 | CAT panel: band, frequency, mode, S-meter | The panel and the radio's display stay in step |
+| 8 | Audio pass-through to speakers | Receive audio is clean |
+| 9 | TCI control, then TCI audio and PTT | Log4OM follows the radio; an FT8 contact is made |
+| 10 | CW macros, typed text, decoded text | A CW contact is made from the panel |
+| 11 | I/Q mode: panadapter, demodulation, click to tune | FT8 and CW still work with it on |
+| Phase 2 | SSB voice | |
 
 ## 9. Bench questions
 
@@ -146,6 +156,7 @@ question 8 waits for the audio pass-through in step 2.
 
 - Panadapter switch with both modes: agreed.
 - Python: proposed in section 6, assumed from here on.
+- Settings menu first (2026-12-20), single serial port at first.
 - Open: in phase 2, SSB from the PC microphone only, or also a microphone at
   the radio?
 
