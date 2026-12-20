@@ -1,0 +1,169 @@
+# qmx_panel: design study
+
+Status: draft for discussion, 2026-12-11. Nothing here has been run against a QMX+.
+
+## 1. Goal
+
+A Windows program that operates a QMX+ over one USB-C cable, modeled on maxibitx,
+and offers TCI to other programs such as Log4OM and WSJT-X.
+
+- Use the QMX+ for receive, transmit and keying wherever it can do the job.
+- Show a panadapter.
+- Phase 1: CW and FT8. Phase 2: SSB voice.
+- Target the newest QMX firmware (1_04_015 when this was written, according to a
+  third-party firmware tracker).
+
+## 2. The main constraint: one USB audio stream
+
+The QMX+ USB sound card carries either its demodulated audio or raw I/Q, selected
+by the CAT command `Q9`. It does not carry both. In I/Q mode the samples are not
+demodulated, and the operating manual says that mode is not suitable for WSJT-X.
+
+| | A: audio mode (`Q9 0;`) | B: I/Q mode (`Q9 1;`) |
+|---|---|---|
+| Speakers and WSJT-X | QMX audio, passed straight through | qmx_panel demodulates and filters |
+| Display | Spectrum of the audio passband only | Panadapter, about +/-12 kHz around the dial |
+| QMX filters | Used | Replaced by ours for PC audio |
+| DSP to write | Almost none | SSB demodulator, CW filter, level control |
+
+**Decided.** Support both behind one "Panadapter" switch. Build A first, because
+it is small and proves CAT, audio and TCI. Then add B.
+
+The Tab5 panadapter works in mode B all the time. It demodulates FT8 and
+listening audio from the I/Q, transmits FT8 with `TA` commands instead of USB
+audio, and reads the QMX's CW decoder with `TB;`. This is from reading its
+source, not from running it.
+
+The audio code has one input (the QMX) and one stage that either passes audio
+through or demodulates I/Q. Everything after it (speakers, TCI) is the same.
+
+## 3. Architecture
+
+```
+                      +------------------- qmx_panel ------------------+
+                      |                                                |
+ QMX+ --- USB-C ----> | audio in --> [pass | demodulate] --> speakers  |
+   audio              |                       |                        |
+                      |                       +-----------> TCI audio  | <--> WSJT-X
+ QMX+ <-------------- | audio out <---------------------- TCI TX audio |
+                      |                                                |
+ QMX+ <-- COM port -> | radio.py <--- panel, TCI control               | <--> Log4OM
+                      +------------------------------------------------+
+```
+
+- `radio.py` is the only code that talks CAT. The panel and TCI both go through
+  it, as both control surfaces go through `radio.c` in maxibitx.
+- The panel is part of the same program, so rigctld and the UDP I/Q stream are
+  not needed between them. rigctld can be added later for other programs.
+
+## 4. What the QMX+ does and what qmx_panel does
+
+| Function | How |
+|---|---|
+| Frequency, mode | `FA`, `MD` (CW 3, CWR 7, DiGi 6, LSB 1, USB 2) |
+| PTT | `TX;` / `RX;` |
+| Paddle and straight key | Plugged into the QMX+; its keyer |
+| CW macros and typed text | `KY`; speed with `KS` |
+| CW decode | The QMX's own decoder, read with `TB;` |
+| FT8 transmit | WSJT-X audio from TCI, played into the QMX USB audio input |
+| RIT | `RT`, `RU`, `RD`, `RC` |
+| S-meter, power, SWR | `SM`, `PC`, `SW` |
+| Volume | PC volume for the speakers; `AG` for the QMX gain |
+
+Controls from rigctl_panel that probably do not carry over:
+
+- **Power:** the CAT manual lists `PC` as a reading only.
+- **CW filter width:** `FW` is listed as read-only. Filter choice may have to be
+  made on the radio.
+- **XIT:** no CAT command found. It could be imitated by moving `FA` on transmit.
+
+## 5. TCI
+
+- Server on port 50001, localhost by default.
+- Use maxibitx's `tci.c`, `tci_ws.c` and `tci_stream.c` as the reference.
+- First subset: start-up announcements, frequency, mode, PTT, receive audio,
+  transmit audio, CW macros. I/Q over TCI later, if a client needs it.
+- WSJT-X needs a version with TCI support, such as WSJT-X Improved or JTDX.
+- Log4OM has a TCI CAT engine. It has not been tried against this server design.
+
+## 6. Language
+
+**Proposal: Python.** With the QMX+ doing the radio work, qmx_panel is mostly
+serial, audio, network and display code. rigctl_panel.py is already Python and
+Tk, and numpy is enough for the FFT and the phase B filters.
+
+Libraries: tkinter, numpy, pyserial, sounddevice. TCI's WebSocket layer can come
+from a library or be a port of `tci_ws.c`. PyInstaller can later make a single
+`.exe`.
+
+The cost: maxibitx's C filters and decoder are not reused directly.
+
+## 7. Repository
+
+```
+qmx_panel/
+  README.md  LICENSE  requirements.txt  .gitattributes  .gitignore
+  design_studies/  this study
+  qmx_panel/       radio.py term.py menu_model.py menu_reader.py settings_view.py
+                   later: audio.py tci.py spectrum.py panel.py
+  data/            menu_sample_1_02_000a.json
+  tests/           fake_qmx.py (CAT and terminal menus), test_menu.py
+  tools/           qmx_bench.py  qmx_term_capture.py
+```
+
+License: GPL-3.0, matching maxibitx.
+
+## 8. Build order
+
+Changed 2026-12-20: the Settings > Radio menu outline comes first, see
+`qmx_settings_menu_study.md`. It needs only the serial port, so it can be built
+and tested before the audio and TCI questions are answered.
+
+| Step | Content | Done when |
+|---|---|---|
+| 1 | Menu reader against a fake QMX terminal: `term.py`, `menu_model.py`, `menu_reader.py`, the outline window | Tests pass (done) |
+| 2 | `tools/qmx_term_capture.py` on the real radio (read-only) | Captures saved; the parser's assumptions are confirmed or fixed |
+| 3 | Read the real tree, cache it per firmware version, show current values | The outline matches the radio's own menus |
+| 4 | Editing: lists, yes/no and numbers, then text. Hardware tests, Factory reset and Update firmware stay locked | A changed value shows on the radio |
+| 5 | Second serial port, so menus and CAT can work together | Menu open while the dial keeps tuning |
+| 6 | `tools/qmx_bench.py` tests that are still open: `--find`, transmit (section 9) | Bench questions answered |
+| 7 | CAT panel: band, frequency, mode, S-meter | The panel and the radio's display stay in step |
+| 8 | Audio pass-through to speakers | Receive audio is clean |
+| 9 | TCI control, then TCI audio and PTT | Log4OM follows the radio; an FT8 contact is made |
+| 10 | CW macros, typed text, decoded text | A CW contact is made from the panel |
+| 11 | I/Q mode: panadapter, demodulation, click to tune | FT8 and CW still work with it on |
+| Phase 2 | SSB voice | |
+
+## 9. Bench questions
+
+Transmit tests go into a dummy load. `tools/qmx_bench.py` covers 1 to 7;
+question 8 waits for the audio pass-through in step 2.
+
+1. Which COM port and audio devices does Windows show, and can the program find
+   them without being told?
+2. In audio mode, does USB audio sent to the radio transmit cleanly after `TX;`
+   in DiGi mode?
+3. The same in I/Q mode. If it fails, can `TA` (tone frequency commands) be used?
+4. In I/Q mode, where is the dial? The Tab5 panadapter code puts it at +12 kHz.
+   Which way round is the sideband?
+5. Does `TB;` still return decoded CW in I/Q mode?
+6. In I/Q mode, do the QMX headphones still carry normal audio and sidetone?
+7. How long does a `Q9` switch take, and does anything else reset?
+8. How long is the delay from the radio to the PC speakers? For CW sending, the
+   QMX headphones are likely the better monitor.
+
+## 10. Decisions
+
+- Panadapter switch with both modes: agreed.
+- Python: proposed in section 6, assumed from here on.
+- Settings menu first (2026-12-20), single serial port at first.
+- Open: in phase 2, SSB from the PC microphone only, or also a microphone at
+  the radio?
+
+## Sources
+
+- QMX CAT programming manual 1_04_004: https://qrp-labs.com/images/qmx/manuals/cat_1_04_004.pdf
+- QMX operating manual 1_04_004: https://qrp-labs.com/images/qmx/manuals/operation_1_04_004.pdf
+- Tab5 panadapter source: https://github.com/SteffenLav/qmx-panadapter
+- Firmware tracker: https://updatemystuff.com/qrp-labs
+- maxibitx: https://github.com/MikeJohnshoy/maxibitx
