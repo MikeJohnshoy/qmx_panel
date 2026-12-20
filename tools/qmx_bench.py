@@ -2,7 +2,7 @@
 """
 qmx_bench.py - answer the open questions about a QMX+ on a Windows PC.
 
-See docs/qmx_panel_design_study.md, "Bench questions".
+See design_studies/qmx_panel_design_study.md, "Bench questions".
 
 It transmits only with --tx, and then only after you confirm a dummy load.
 CAT commands end with ';' and must never carry CR or LF: a carriage return
@@ -248,6 +248,44 @@ def test_iq_position(cat, indev, ref_khz):
     show(peaks(capture(indev, 2), 3))
 
 
+def test_iq_find(cat, indev):
+    """Dial position and sideband from any steady signal, exact frequency unknown."""
+    say("\n== Where is the dial in I/Q mode? Using any steady signal ==")
+    saved_md = cat.query("MD;")
+    saved_fa = cat.query("FA;")
+    base = int(saved_fa[2:-1])
+    cat.set("MD2;")
+    runs = []
+    for below in (0, 1000):
+        cat.set(f"FA{base - below:011d};")
+        time.sleep(0.5)
+        set_iq(cat, 0)
+        a = peaks(capture(indev, 2), 6, complex_iq=False)
+        set_iq(cat, 1)
+        i = peaks(capture(indev, 2), 8)
+        say(f"  dial {below} Hz below start: audio {[round(f) for f, _ in a[:3]]}"
+            f"  I/Q {[round(f) for f, _ in i[:4]]}")
+        runs.append((a, i))
+    (a1, i1), (a2, i2) = runs
+    for fa, dba in a1:
+        if not 300 < fa < 3000 or not any(abs(f - (fa + 1000)) < 40 for f, _ in a2):
+            continue
+        for fi, _ in i1:
+            for sign, name in ((1, "upright"), (-1, "INVERTED")):
+                if any(abs(f - (fi + sign * 1000)) < 40 for f, _ in i2):
+                    dial = fi - sign * fa
+                    say(f"  RESULT: signal tone {fa:.0f} Hz, I/Q peak {fi:+.0f} Hz")
+                    say(f"  RESULT: dial at {dial:+.0f} Hz in I + jQ; "
+                        f"I=left, Q=right is {name}")
+                    cat.set(saved_md)
+                    cat.set(saved_fa)
+                    return
+    say("  RESULT: no peak found that moves with the dial in both modes; "
+        "use a steadier, stronger signal")
+    cat.set(saved_md)
+    cat.set(saved_fa)
+
+
 def test_cw_decode(cat):
     say("\n== CW decode (TB;) ==")
     cat.set("MD3;")
@@ -327,6 +365,8 @@ def main():
     ap.add_argument("--in", dest="indev", type=int, help="audio input index")
     ap.add_argument("--out", dest="outdev", type=int, help="audio output index")
     ap.add_argument("--ref", type=float, help="known carrier in kHz")
+    ap.add_argument("--find", action="store_true",
+                    help="find the I/Q dial position using any steady signal")
     ap.add_argument("--tx", action="store_true", help="run transmit tests")
     ap.add_argument("--level", type=float, default=0.5, help="TX tone 0-1")
     args = ap.parse_args()
@@ -352,6 +392,8 @@ def main():
         if args.ref:
             test_iq_position(cat, indev, args.ref)
             cat.set(saved[0])
+        if args.find:
+            test_iq_find(cat, indev)
         test_cw_decode(cat)
         test_headphones(cat)
         if args.tx:
