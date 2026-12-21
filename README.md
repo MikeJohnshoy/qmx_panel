@@ -3,7 +3,30 @@
 A QMX+ remote control panel for Windows: one USB-C cable to the radio, TCI
 for other programs.
 
-**Status: design and bench testing.** The first piece is the Settings > Radio menu outline. There is no operating panel yet. The plan is in
+**Status: design and bench testing.** The first piece is the Settings window:
+a **Terminal** tab (the QMX's own terminal menus, in a window) and an
+experimental **Radio** outline tab. There is no operating panel yet.
+
+## Settings window
+
+    py -m qmx_panel            (or: py -m qmx_panel --port COM3)
+
+- Terminal tab: Open puts the radio into terminal mode (CAT stops working
+  on that port until you Close). Arrow keys move, Enter selects, Ctrl-Q goes
+  back one level, Backspace and typing edit values. Closing, leaving the tab,
+  closing the window and 2 minutes without a key all leave the terminal and
+  restore the frequency, mode and I/Q setting.
+- Safety: Enter on rows that transmit (sweeps, PA mod, SSB Cal, ADC I/Q,
+  Beacon) and the `t`/`p` keys on the Diagnostics screen are refused. Use a
+  dummy load for any radio test you run yourself.
+- The look (colours, fonts, ttk "clam" style) comes from `qmx_panel/theme.py`,
+  copied from maxibitx's rigctl_panel. The rounded custom widgets were not
+  ported.
+- Untested on a real radio: the terminal screen layout, Ctrl-Q behaviour and
+  Backspace (0x7F) are taken from the Tab5 project's measurements and a
+  simulated radio. The Radio outline tab's crawler is secondary and
+  unverified.
+- Run the tests with `py -m unittest discover -s tests`. The plan is in
 [the design study](design_studies/qmx_panel_design_study.md).
 
 ## Bench test
