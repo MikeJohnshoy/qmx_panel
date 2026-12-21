@@ -66,7 +66,8 @@ class MenuTests(unittest.TestCase):
         f = Fake()
         sess = TermSession(f, **FAST)
         sess.enter()
-        sess.key(b"\x1b[B"); sess.key(b"\x1b[B"); sess.key(b"\r")   # into a menu
+        sess.key(b"\x1b[B"); sess.key(b"\x1b[B"); sess.key(b"\r")   # into Hardware tests
+        sess.key(b"\r")                                              # into its first row (sweep)? no: guarded elsewhere
         self.assertTrue(sess.leave())
         self.assertFalse(f.term)
 
