@@ -1,0 +1,135 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from fake_qmx import FakeQMX
+from qmx_panel import tx_guard
+from qmx_panel.term import DOWN, ENTER, QUIT, UP, TermSession
+from qmx_panel.terminal_core import TerminalController, key_to_bytes
+
+FAST = dict(quiet=0.0, wait=0.2)
+
+
+class Fake(FakeQMX):
+    def __call__(self):
+        return self
+    port = baudrate = timeout = write_timeout = dtr = rts = None
+
+
+def ctl(f, **kw):
+    return TerminalController("COM9", factory=f, term_kw=FAST, **kw)
+
+
+def settle(c):
+    import time
+    time.sleep(0.15)
+
+
+class KeyTests(unittest.TestCase):
+    def test_keys(self):
+        self.assertEqual(key_to_bytes("Up", ""), UP)
+        self.assertEqual(key_to_bytes("Return", "\r"), ENTER)
+        self.assertEqual(key_to_bytes("BackSpace", "\x08"), b"\x7f")   # not 0x08
+        self.assertEqual(key_to_bytes("q", "\x11", ctrl=True), QUIT)
+        self.assertIsNone(key_to_bytes("c", "\x03", ctrl=True))        # no other Ctrl keys
+        self.assertEqual(key_to_bytes("a", "a"), b"a")
+        self.assertIsNone(key_to_bytes("F5", ""))
+
+    def test_guard(self):
+        for row in ("RF filter sweep", "Image sweep", "PA mod test", "Test ADC I/Q",
+                    "SSB Calibration", "Beacon"):
+            self.assertTrue(tx_guard.row_transmits(row), row)
+        self.assertIsNone(tx_guard.row_transmits("Diagnostics"))
+        self.assertIsNone(tx_guard.row_transmits("Keyer mode"))
+        self.assertTrue(tx_guard.key_transmits("t", "Diagnostics screen"))
+        self.assertIsNone(tx_guard.key_transmits("t", "Message 1"))
+
+
+class ControllerTests(unittest.TestCase):
+    def test_open_close_restores_radio(self):
+        f = Fake()
+        c = ctl(f)
+        c.open()
+        self.assertTrue(c.is_open and f.term)
+        f.state["FA"] = "00001840100"                      # the menu moved the dial
+        self.assertTrue(c.close())
+        self.assertFalse(f.term)
+        self.assertEqual(f.state["FA"], "00007041910")
+
+    def test_enter_refused_on_transmitting_rows(self):
+        f = Fake()
+        c = ctl(f)
+        c.open()
+        c.sess.key(DOWN); c.sess.key(DOWN)                  # Hardware tests
+        self.assertEqual(c.send_key(ENTER), (True, ""))     # entering the menu itself is fine
+        settle(c)
+        c.sess.pump()
+        for _ in range(6):
+            c.sess.key(DOWN)                                # down to a sweep/PA row
+            sel = c.sess.selected()
+            if tx_guard.row_transmits(sel[1]):
+                ok, why = c.send_key(ENTER)
+                self.assertFalse(ok)
+                self.assertIn("Refused", why)
+        c.close()
+        self.assertFalse(f.transmitted)
+
+    def test_close_from_deep_menu(self):
+        f = Fake()
+        c = ctl(f)
+        c.open()
+        c.send_key(ENTER); settle(c)                        # into Configuration
+        c.send_key(DOWN); c.send_key(ENTER); settle(c)      # into a group
+        c.send_key(ENTER); settle(c)                        # into a sub-menu
+        self.assertTrue(c.close())
+        self.assertFalse(f.term)
+        self.assertEqual(f.keys.count(QUIT) >= 1, True)
+
+    def test_idle_closes(self):
+        f = Fake()
+        c = ctl(f, idle_seconds=0.05)
+        c.open()
+        import time
+        time.sleep(0.1)
+        self.assertTrue(c.check_idle())
+        self.assertFalse(f.term)
+
+    def test_resumes_radio_left_in_menus_without_sending_cr(self):
+        f = Fake()
+        c = ctl(f)
+        c.open()
+        c.send_key(ENTER); settle(c)                        # into Configuration
+        c.sess.active = False                                # simulate a crash: no clean exit
+        c._stop.set(); c._thread.join(); c.cat.close()
+        n_cr = f.keys.count(ENTER)
+        c2 = ctl(f)
+        n_before = f.keys.count(ENTER)
+        c2.open()                                            # CAT does not answer in menus
+        self.assertTrue(c2.is_open)
+        self.assertIn("already in its menus", c2.message)
+        self.assertEqual(f.keys.count(ENTER), n_before)      # no blind CR was sent
+        self.assertEqual(f.edits, [])                        # and nothing typed into a field
+        c2.close()
+        self.assertFalse(f.term)
+
+    def test_second_open_steps_off_exit_terminal(self):
+        f = Fake()
+        c = ctl(f); c.open(); c.close()
+        c = ctl(f); c.open()
+        self.assertEqual(c.sess.selected()[1], "Configuration")
+        c.close()
+
+    def test_runs_have_reverse_selection(self):
+        f = Fake()
+        c = ctl(f); c.open()
+        rows = c.runs()
+        self.assertEqual(len(rows), 24)
+        self.assertTrue(any(r[4] for row in rows for r in row if "Configuration" in r[0]))
+        c.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
