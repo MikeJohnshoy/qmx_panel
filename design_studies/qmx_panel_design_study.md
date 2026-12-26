@@ -152,7 +152,7 @@ built and tested before the audio and TCI questions are answered. See
 | 3 | Editing from the Radio tab: yes/no and numbers; list values built, not yet tried on the radio; text entries not built. Protected rows stay locked | Done; Sidetone volume and Keyer swap set and read back on a QMX+ |
 | 4 | Second serial port, so menus and CAT can work together | Menu open while the dial keeps tuning |
 | 5 | `tools/qmx_bench.py` tests that are still open: `--find`, transmit (section 9) | Bench questions answered |
-| 6 | CAT panel: band, frequency, mode, tuning steps from the radio's tune rates, S-meter (frequency, mode and band work on a QMX+; keyer speed, filter width and the tune-rate step buttons are untried; RIT, volume and split not built; S-meter shows the raw `SM` reply until its scale is known) | The panel and the radio's display stay in step |
+| 6 | CAT panel: band, frequency, mode, tuning steps from the radio's tune rates, S-meter (frequency, mode, band, tuning steps, keyer speed and filter width work on a QMX+; RIT, volume and split not built; the S-meter bar is untried and shows the radio's `SM` dB reading on a 0 to 80 scale, without S-unit labels) | The panel and the radio's display stay in step |
 | 7 | Audio pass-through to speakers | Receive audio is clean |
 | 8 | TCI control, then TCI audio and PTT | Log4OM follows the radio; an FT8 contact is made |
 | 9 | CW macros, typed text, decoded text | A CW contact is made from the panel |
@@ -197,8 +197,9 @@ question 8 waits for the audio pass-through (step 7).
    `RG054;` is 54 dB (the band's RF gain); `BN03;` is band number 3, which is 40 m
    (the 0-based column in Band config.); `SS2;` is the SSB transmit source
    (external microphone). `SM` read 000 in CW and 013 to 014 in Digi and USB with
-   no signal, so its scale is still unknown: it needs readings from a weak and a
-   strong signal.
+   no signal; later readings on 40 m: 000 on a dummy load, 007 to 017 with quiet
+   band noise, 040 for a 599 CW signal, 065 for loud FT8 activity. The panel draws
+   the reading as dB on a 0 to 80 bar. How `SM` relates to S-units is not known.
 9. How long is the delay from the radio to the PC speakers? For CW sending, the
    QMX headphones are likely the better monitor.
 
