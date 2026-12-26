@@ -1,6 +1,6 @@
 # qmx_panel: design study
 
-Status: draft for discussion, 2026-12-11. Nothing here has been run against a QMX+.
+Status: 2026-12-26. The Terminal tab works on a QMX+ (firmware 1_04_010). The Radio tab's menu reader is built and tested against a simulated radio, not yet run on the real one. Nothing else here has been built.
 
 ## 1. Goal
 
@@ -10,8 +10,7 @@ and offers TCI to other programs such as Log4OM and WSJT-X.
 - Use the QMX+ for receive, transmit and keying wherever it can do the job.
 - Show a panadapter.
 - Phase 1: CW and FT8. Phase 2: SSB voice.
-- Target the newest QMX firmware (1_04_015 when this was written, according to a
-  third-party firmware tracker).
+- Target firmware 1_04_010, which the repair shop calls the stable release.
 
 ## 2. The main constraint: one USB audio stream
 
@@ -104,10 +103,11 @@ The cost: maxibitx's C filters and decoder are not reused directly.
 qmx_panel/
   README.md  LICENSE  requirements.txt  .gitattributes  .gitignore
   design_studies/  this study
-  qmx_panel/       radio.py term.py menu_model.py menu_reader.py settings_view.py
+  qmx_panel/       radio.py term.py terminal_core.py terminal_view.py tx_guard.py
+                   theme.py menu_model.py menu_reader.py settings_view.py
                    later: audio.py tci.py spectrum.py panel.py
-  data/            menu_sample_1_02_000a.json
-  tests/           fake_qmx.py (CAT and terminal menus), test_menu.py
+  tests/           fake_qmx.py (CAT and terminal menus), test_menu.py,
+                   test_terminal.py, data/ (a real terminal capture)
   tools/           qmx_bench.py  qmx_term_capture.py
 ```
 
@@ -115,29 +115,28 @@ License: GPL-3.0, matching maxibitx.
 
 ## 8. Build order
 
-Changed 2026-12-20: the Settings > Radio menu outline comes first, see
-`qmx_settings_menu_study.md`. It needs only the serial port, so it can be built
-and tested before the audio and TCI questions are answered.
+The Settings window comes first. It needs only the serial port, so it was
+built and tested before the audio and TCI questions are answered. See
+`qmx_settings_menu_study.md`.
 
 | Step | Content | Done when |
 |---|---|---|
-| 1 | Menu reader against a fake QMX terminal: `term.py`, `menu_model.py`, `menu_reader.py`, the outline window | Tests pass (done) |
-| 2 | `tools/qmx_term_capture.py` on the real radio (read-only) | Captures saved; the parser's assumptions are confirmed or fixed |
-| 3 | Read the real tree, cache it per firmware version, show current values | The outline matches the radio's own menus |
-| 4 | Editing: lists, yes/no and numbers, then text. Hardware tests, Factory reset and Update firmware stay locked | A changed value shows on the radio |
-| 5 | Second serial port, so menus and CAT can work together | Menu open while the dial keeps tuning |
-| 6 | `tools/qmx_bench.py` tests that are still open: `--find`, transmit (section 9) | Bench questions answered |
-| 7 | CAT panel: band, frequency, mode, S-meter | The panel and the radio's display stay in step |
-| 8 | Audio pass-through to speakers | Receive audio is clean |
-| 9 | TCI control, then TCI audio and PTT | Log4OM follows the radio; an FT8 contact is made |
-| 10 | CW macros, typed text, decoded text | A CW contact is made from the panel |
-| 11 | I/Q mode: panadapter, demodulation, click to tune | FT8 and CW still work with it on |
+| 1 | Terminal tab: the radio's own terminal menus in a window, with a transmit guard | Done; works on a QMX+ |
+| 2 | Radio tab: read the whole menu tree from the radio (read-only), cache it, show current values | The outline matches the radio's own menus |
+| 3 | Editing from the Radio tab: lists, yes/no and numbers, then text. Hardware tests, Factory reset and Update firmware stay locked | A changed value shows on the radio |
+| 4 | Second serial port, so menus and CAT can work together | Menu open while the dial keeps tuning |
+| 5 | `tools/qmx_bench.py` tests that are still open: `--find`, transmit (section 9) | Bench questions answered |
+| 6 | CAT panel: band, frequency, mode, S-meter | The panel and the radio's display stay in step |
+| 7 | Audio pass-through to speakers | Receive audio is clean |
+| 8 | TCI control, then TCI audio and PTT | Log4OM follows the radio; an FT8 contact is made |
+| 9 | CW macros, typed text, decoded text | A CW contact is made from the panel |
+| 10 | I/Q mode: panadapter, demodulation, click to tune | FT8 and CW still work with it on |
 | Phase 2 | SSB voice | |
 
 ## 9. Bench questions
 
 Transmit tests go into a dummy load. `tools/qmx_bench.py` covers 1 to 7;
-question 8 waits for the audio pass-through in step 2.
+question 8 waits for the audio pass-through (step 7).
 
 1. Which COM port and audio devices does Windows show, and can the program find
    them without being told?

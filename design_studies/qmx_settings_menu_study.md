@@ -1,92 +1,89 @@
-# qmx_panel: radio menu in the Settings gear
+# qmx_panel: the radio's menus in the Settings window
 
-Status: first thing to build (decided 2026-12-20). Nothing here has been run against a QMX+ yet.
+Status: 2026-12-26. The Terminal tab works on a QMX+ (firmware 1_04_010). The
+Radio tab's reader is built and tested against a simulated radio drawn like the
+real screens; it has not yet read the real radio.
 
 ## 1. Idea
 
-Under the Settings gear, a Radio tab shows the QMX+ menus as one long outline.
-Groups expand and collapse. Each item shows its current value, and one click
-opens it for editing.
+The Settings window has two tabs:
 
-## 2. How the PC can reach the menus
+- **Terminal**: the radio's own terminal menus in a window. Arrow keys, Enter,
+  Ctrl-Q, Backspace and typing work as on the radio, so every value can be read
+  and edited.
+- **Radio**: the menus as one long outline. Groups expand and collapse, each
+  item shows its current value. "Read from radio" fills it.
+
+## 2. How the PC reaches the menus
 
 CAT has no commands for menu items. The route is the QMX terminal mode:
 
-- Sending a carriage return on a QMX serial port switches that port from CAT to
-  a text terminal (80x24). The manual says its Configuration menu comes "from
-  the same code module" as the front-panel menus, so the tree is the same.
-- A port in terminal mode does not answer CAT. TCI, Log4OM and WSJT-X would
-  stop working while the menu is open.
-- First version: use the single serial port. CAT (and so TCI, Log4OM, WSJT-X)
-  is paused while the menu is read.
-- Later: the QMX can offer up to three USB serial ports (menu: System config,
-  "USB serial ports"). With 2 or 3, one port can carry CAT and another the
-  menu. The Tab5 panadapter does this. Whether the setting needs a restart is
-  untested.
+- A carriage return on a QMX serial port switches it from CAT to an 80x24 text
+  terminal. Its Configuration menu is the same code as the front-panel menus.
+- A port in terminal mode does not answer CAT, so TCI, Log4OM and WSJT-X stop
+  working while a terminal tab or a read is active.
+- Terminal sessions can change radio state (the dial jumped to 160 m after
+  Hardware tests, and I/Q mode was dropped). qmx_panel saves frequency, mode and
+  `Q9` on entry, restores them on exit, and always sends the terminal's exit
+  command, even after an error.
+- A session closes after 2 minutes without a key.
 - The terminal Configuration menu and the front-panel menu lock each other out.
-- Changes mostly take effect when the menu is left.
-- The Tab5 author found that terminal sessions can change radio state: the dial
-  jumped to 160 m after Hardware tests, and I/Q mode was dropped. So qmx_panel
-  must save frequency, mode and `Q9` on entry and restore them on exit, and
-  always send the terminal's exit command, even after an error or timeout.
+- The QMX can offer up to three USB serial ports (System config, "USB serial
+  ports"). With 2 or 3, one port can carry CAT and another the menu. Whether the
+  setting needs a restart is untested.
 
-## 3. Proposal
+## 3. What the screens look like (measured on firmware 1_04_010)
 
-1. Read the tree from the radio (read-only crawl of the terminal screens), and
-   cache it per firmware version. Do not ship a fixed copy. The attached manual
-   is for firmware 1_02_000a. Yours is newer, and menus have grown
-   (for example AM mode and SWR tune appeared in 1.04).
-2. Use the manual only for help text and, where possible, value ranges.
-3. Show the outline with a tree widget: group > submenu > item, value on the
-   right. Edit with a drop-down for lists, a checkbox for booleans, a number
-   box for numbers and a text box for text.
-4. Leave these out, or lock them behind a confirmation: Hardware tests (they
-   transmit and sweep into a dummy load), Factory reset, Update firmware.
-5. Disable the whole tab while transmitting.
-6. Add a "show only the items I changed" filter, and show factory defaults so
-   a change can be undone.
+- Each menu is a box one row down and one column right of its parent. The title
+  is reverse video inside the top border. The selected name is reverse video.
+- Values sit on the same row as their name, in a column to the right. A row
+  with no value is a sub-menu or an action.
+- Every key repaints the whole screen. Wait for about 300 ms of silence.
+- Up and Down wrap. One Ctrl-Q leaves one level; it is never sent at the main
+  menu. Backspace is 0x7F. A CR in a live menu is an Enter, so a radio already in
+  its menus is detected before any CR or CAT query is sent.
+- The version appears in the footer (`QMX v1_04_010`).
+- Main menu: Configuration, Hardware tests, PC and CAT, System, Exit terminal.
+- Configuration: Audio, CW, Digi, SSB, Presets, Messages, VFO, Virtual U3S,
+  Display/controls, Protection, System config, Band config., Factory reset.
+- CW: CW Keyer, CW Decoder, CW passband, CW center, Auto-offset/tone, CW offset,
+  Sidetone freq., Sidetone volume, Sidetone abs/rel, Envelope shape, Rise/Fall
+  time, CW-R, Choose filters. CW Keyer holds Keyer mode, Keyer swap, Keyer
+  weight, Auto Space, Semi QSK, Custom Semi QSK, Practice mode, Straight mode,
+  GPS protection, Key from USB DTR.
+- Editing a value cycles or retypes it in place.
+- A real capture is kept in `tests/data/menu_fw_1_04_010.raw` and replayed by
+  the tests.
 
-## 4. Outline of the menus (firmware 1_02_000a, section 5)
+## 4. The reader
 
-Item names and defaults are as printed in the manual. Treat as a guide only.
+`menu_model.crawl` reads Configuration and everything below it:
 
-- Audio: AGC settings (sub-menu, section 5.22); Volume step 0.5dB; Audio atten. 0dB; Mute at min. vol NO
-- CW
-  - CW Keyer: Keyer mode (Iambic A, Iambic B, Straight, Ultimatic); Keyer swap NO; Keyer Weight 500; Auto Space OFF; Semi QSK OFF; Custom Semi QSK 8; Practice mode OFF; GPS protection ENABLED
-  - CW Decoder: Noise blnk. 10; Speed avg. 07; Ampl. Avg. 60; Enable Rx YES; Enable Tx YES; Enable edit YES; Prefer prosigns YES
-  - CW Filters (sidetone items may belong here or in the CW group): CW passband 300; CW center 600; Auto-offset/tone YES; Sidetone frq 700; Sidetone volume 70; Sidetone abs/rel Relative
-- Digi: VOX OFF; Rise threshold 80; Fall threshold 60; Minimum cycles 01; Discard samples 1; TX shift thrshld 0; Sideband USB
-- SSB: Use EQ YES; Bass Freq. 300; Bass gain 0; Bass Slope 0.7; Treble gain +7; Treble Slope 0.9; AGC ON YES; Hold time 10; Recovery 2; Filter RX 2700; Input Ext. mic; USB gain 0; Mic. gain 50; Mic. Noise cncl. ON; Noise gate ON; Threshold 70; Samples 99; VOX OFF; VOX threshold 20; Drive level 900; CESSB 10; Phase predistort ON; Ampl. predistort ON; Ampl. PD thresh. 70; PTT to TX delay 0
-- Presets: stored frequencies (Preset 1 and up)
-- Messages: stored CW messages; Repeats; Interval
-- VFO: VFO modes; tune-step options (1 kHz)
-- Beacon: Mode OFF; Frame 10; Start 4; WSPR locator; WSPR power; Set time
-- Display/Controls: Battery display (Enable, Batt. full, Batt. step); Pwr/SWR display (Enable, Update interval); S-meter display (Enable, Update interval); AGC display ON; TX->RX hang time 50; Update interval; Dbl. click 300; Cursor blink; Clock OFF; Backlight ON
-- Protection: SWR protection ENABLED; SWR threshold 3; Tune % 50; Supply voltage (Prevent TX); Min voltage 7; Max voltage 13
-- System config: Band version; TCXO frequency 25,000,000; Band limits (ITU Region); RX outside band OFF; CAT timeout ENABLED; CAT timeout (s) 120; USB serial ports 1; PTT as Serial 3 NO; IQ Mode DISABLED; Real time clock; Mod. High in RX ENABLED; Normal 5ms shape ENABLED
-- Hardware tests (exclude): AF filter sweep, RF filter sweep, Image sweep, SWR measurement, LPF filter sweep, PA mod test, Test ADC I/Q, SSB calibration, Diagnostics
-- Factory reset (exclude)
-- Update firmware (exclude)
+- It sends only Up, Down, Enter and Ctrl-Q. It never types a character, so no
+  value can change.
+- It reads each list by stepping Down until the first row comes round again.
+  That works for lists longer than the screen.
+- It enters only rows that show no value. It never enters Hardware tests,
+  Factory reset, Update firmware, or a row whose name suggests an action (reset,
+  calibrate, test, sweep, load, erase and similar) or transmits. Those rows are
+  listed as "(not entered)".
+- It checks the screen after every Enter and Ctrl-Q (one box more or one less)
+  and stops with an error if it differs.
+- The result is cached per user in `~/.qmx_panel/menu.json`. The screens seen
+  during the last read are saved in `~/.qmx_panel/last_read/`.
+- Only Configuration is read. PC and CAT and System are not.
 
-Note: "IQ Mode" appears as a menu item. The panel switches I/Q with `Q9`, and
-the menu setting should be left alone.
+## 5. Editing (next)
 
-## 5. Built so far (no radio needed)
-
-`qmx_panel/term.py` (terminal screen reader), `menu_model.py` (tree, cache,
-read-only crawler), `menu_reader.py` (save state, read, always leave, restore),
-`settings_view.py` and `__main__.py` (the outline window), and
-`tools/qmx_term_capture.py` (read-only capture for the bench). Tests run
-against `tests/fake_qmx.py`, whose screen layout is a guess.
-
-Assumptions the first capture will check: the highlighted row is reverse
-video; Up/Down do not wrap; Ctrl-Q leaves one level or goes to the main menu
-(the crawler copes with either); rows with no value are sub-menus; the
-firmware version appears on the screen.
+Show an edit box per item: a drop-down for lists, a check box for yes/no, a
+number box for numbers, a text box for text. Changes go through the terminal,
+and the tab is disabled while the radio transmits. Hardware tests, Factory reset
+and Update firmware stay locked.
 
 ## 6. Open questions for the bench
 
-1. Does the terminal port work alongside CAT on a second COM port on your radio?
-2. What does the 1.04 terminal Configuration menu look like on screen (a
-   capture is enough)? That decides how the crawler reads it.
-3. Does opening the menu mute receive audio or break an I/Q stream?
+1. Does the real Radio-tab read give the same tree the Terminal tab shows?
+2. How does the radio draw a list longer than the screen (for example SSB)?
+3. Do any rows without a value turn out to be actions, not sub-menus?
+4. Does the second serial port work alongside CAT on this radio?
+5. Does opening the menu mute receive audio or break an I/Q stream?
