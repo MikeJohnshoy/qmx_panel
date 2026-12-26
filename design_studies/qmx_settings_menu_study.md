@@ -1,9 +1,10 @@
 # qmx_panel: the radio's menus in the Settings window
 
 Status: 2026-12-26. The Terminal tab and the Radio tab's reader work on a QMX+
-(firmware 1_04_010). Editing from the Radio tab is built and tested against a
-simulated radio and a real capture of an edit; it has not yet been run on the
-real radio.
+(firmware 1_04_010). Editing from the Radio tab works on the radio for yes/no
+and number values (Keyer swap, Sidetone volume); list values are built and
+replayed against a real capture but not yet tried from the tab. The Radio tab is
+not polished further: the Terminal tab is the main settings view.
 
 ## 1. Idea
 

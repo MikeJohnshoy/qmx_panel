@@ -1,6 +1,6 @@
 # qmx_panel: design study
 
-Status: 2026-12-26. The Terminal tab and the Radio tab's menu reader work on a QMX+ (firmware 1_04_010). Editing from the Radio tab is built and tested against a simulated radio, not yet run on the real one. Nothing else here has been built.
+Status: 2026-12-26. The Terminal tab and the Radio tab's menu reader work on a QMX+ (firmware 1_04_010). Editing from the Radio tab works on the radio for yes/no and number values. Nothing else here has been built.
 
 ## 1. Goal
 
@@ -20,10 +20,11 @@ demodulated, and the operating manual says that mode is not suitable for WSJT-X.
 
 | | A: audio mode (`Q9 0;`) | B: I/Q mode (`Q9 1;`) |
 |---|---|---|
-| Speakers and WSJT-X | QMX audio, passed straight through | qmx_panel demodulates and filters |
+| TCI audio (WSJT-X) | QMX audio, passed straight through | qmx_panel demodulates and filters |
+| Listening | Speakers or QMX headphones | QMX headphones (normal audio, measured) |
 | Display | Spectrum of the audio passband only | Panadapter, about +/-12 kHz around the dial |
-| QMX filters | Used | Replaced by ours for PC audio |
-| DSP to write | Almost none | SSB demodulator, CW filter, level control |
+| QMX filters | Used | Used for the headphones; ours for the TCI audio |
+| DSP to write | Almost none | USB demodulator for digital modes, level control |
 
 **Decided.** Support both behind one "Panadapter" switch. Build A first, because
 it is small and proves CAT, audio and TCI. Then add B.
@@ -37,22 +38,19 @@ The audio code has one input (the QMX) and one stage that either passes audio
 through or demodulates I/Q. Everything after it (speakers, TCI) is the same.
 
 **Rule.** The radio owns the signal path; qmx_panel owns display, control, logging
-and bridging. Receive filtering, noise blanking, EQ, the keyer, TX/RX, CW decode
-(`TB;`) and FT8 tones (`TA`) stay in the QMX+. The one exception is I/Q mode, where
-qmx_panel demodulates a monitor signal.
+and bridging. Receive filtering, noise blanking, EQ, the keyer, TX/RX and CW decode
+(`TB;`) stay in the QMX+. The exception is I/Q mode, where qmx_panel demodulates
+the I/Q itself to give audio to TCI clients (WSJT-X, JTDX and other digital-mode
+programs). FT8 transmit uses `TA` tone commands, so no transmit audio path is
+needed in that mode.
 
 **Full-span panadapter together with the radio's own receiver.** Measured on the
 bench (2026-12-26, RX outside band ON): with `Q9 1;` the QMX headphone jack still
-carries normal receive audio, so the radio's own filters, noise blanking and AGC
-can be used for listening while USB carries I/Q for the display. Not yet known:
-whether the jack audio is exactly what audio mode would send, and whether the
-sidetone still reaches it (none was heard in I/Q mode). Options:
-
-1. Listen on the QMX headphone jack while USB carries I/Q. Works for listening.
-2. Headphone jack to the PC line-in for FT8 decode audio; transmit with `TA`.
-   Needs a cable and a level check.
-3. An external HF SDR on a splitter, for the spectrum only.
-4. Switch `Q9` back and forth quickly (poor: each switch takes about 110 ms).
+carries normal receive audio. So the operator can listen through the radio's own
+filters, noise blanking and AGC while USB carries I/Q for the display and for the
+digital-mode audio. **Decided:** no audio cable from the headphone jack to the PC;
+the digital-mode audio comes from qmx_panel's demodulator. Not yet known:
+whether the sidetone still reaches the jack in I/Q mode (none was heard).
 
 ## 3. Architecture
 
@@ -142,7 +140,7 @@ built and tested before the audio and TCI questions are answered. See
 |---|---|---|
 | 1 | Terminal tab: the radio's own terminal menus in a window, with a transmit guard | Done; works on a QMX+ |
 | 2 | Radio tab: read the whole menu tree from the radio (read-only), cache it, show current values | Done; the Configuration tree reads on a QMX+ |
-| 3 | Editing from the Radio tab: lists, yes/no and numbers (built, not yet run on the radio); text entries later. Protected rows stay locked | A changed value shows on the radio |
+| 3 | Editing from the Radio tab: yes/no and numbers; list values built, not yet tried on the radio; text entries not built. Protected rows stay locked | Done; Sidetone volume and Keyer swap set and read back on a QMX+ |
 | 4 | Second serial port, so menus and CAT can work together | Menu open while the dial keeps tuning |
 | 5 | `tools/qmx_bench.py` tests that are still open: `--find`, transmit (section 9) | Bench questions answered |
 | 6 | CAT panel: band, frequency, mode, S-meter | The panel and the radio's display stay in step |
@@ -173,8 +171,6 @@ question 8 waits for the audio pass-through (step 7).
 6. In I/Q mode, do the QMX headphones still carry normal audio and sidetone?
    **Answered for audio:** yes, it sounds normal. **Sidetone:** none heard with
    the paddle tapped in I/Q mode; check with I/Q off and with practice mode on.
-   Still to add to the bench script: record the headphone jack into the PC in
-   both modes and compare.
 7. How long does a `Q9` switch take, and does anything else reset? **Answered:**
    about 110 ms; frequency and mode were unchanged by the switch.
 8. How long is the delay from the radio to the PC speakers? For CW sending, the
@@ -183,6 +179,10 @@ question 8 waits for the audio pass-through (step 7).
 ## 10. Decisions
 
 - Panadapter switch with both modes: agreed.
+- Digital-mode audio for TCI clients is demodulated from I/Q by qmx_panel; no
+  headphone-jack cable to the PC (2026-12-26).
+- The Radio tab is not polished further; settings work is done in the Terminal
+  tab (2026-12-26).
 - Python: proposed in section 6, assumed from here on.
 - Settings menu first (2026-12-20), single serial port at first.
 - Open: in phase 2, SSB from the PC microphone only, or also a microphone at
