@@ -82,6 +82,19 @@ class PanelView(ttk.Frame):
             b.pack(side="left", padx=2)
             self.mode_btns[code] = b
 
+        cw = ttk.Frame(self)
+        cw.pack(fill="x", padx=12, pady=4)
+        ttk.Label(cw, text="Keyer speed").pack(side="left")
+        ttk.Button(cw, text="-", width=3, command=lambda: self.wpm_step(-1)).pack(side="left", padx=(8, 2))
+        self.wpm_lbl = ttk.Label(cw, text="- WPM", width=8, anchor="center", font=(mono, 13))
+        self.wpm_lbl.pack(side="left")
+        ttk.Button(cw, text="+", width=3, command=lambda: self.wpm_step(1)).pack(side="left", padx=2)
+        ttk.Label(cw, text="Filter width", style="Muted.TLabel").pack(side="left", padx=(24, 6))
+        self.width_lbl = ttk.Label(cw, text="-", font=(mono, 13))
+        self.width_lbl.pack(side="left")
+        ttk.Label(cw, text="(the radio's own; change CW passband in the Terminal tab)",
+                  style="Muted.TLabel").pack(side="left", padx=8)
+
         meters = ttk.Frame(self)
         meters.pack(fill="x", padx=12, pady=8)
         self.sm_lbl = ttk.Label(meters, text="S-meter: -", font=(mono, 13))
@@ -157,6 +170,15 @@ class PanelView(ttk.Frame):
         self.target = hz
         self.freq_lbl.config(text=format_frequency(hz))
 
+    def wpm_step(self, delta):
+        wpm = self.link.status().wpm
+        if wpm is None:
+            return
+        try:
+            self.link.set_wpm(wpm + delta)
+        except ValueError as e:
+            self.note(str(e))
+
     def go_to(self):
         try:
             hz = parse_frequency(self.goto_var.get())
@@ -200,6 +222,8 @@ class PanelView(ttk.Frame):
             self._mark(b, code == st.mode)
         for name, b in self.band_btns.items():
             self._mark(b, name == band)
+        self.wpm_lbl.config(text="- WPM" if st.wpm is None else f"{st.wpm} WPM")
+        self.width_lbl.config(text="-" if st.width_hz is None else f"{st.width_hz} Hz")
         self.state_lbl.config(text="TX" if st.tx else "RX" if st.tx is not None else "",
                               fg=theme.TX_RED if st.tx else theme.RIT_GREEN)
         self.ptt_btn.config(text="Unkey" if st.tx else "TX")

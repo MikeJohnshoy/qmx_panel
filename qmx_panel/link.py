@@ -18,12 +18,15 @@ from .bands import MAX_HZ, MIN_HZ
 # the port into terminal mode). MD 4, 8 and 9 are not offered: 8 starts SWR tune,
 # which transmits.
 MODES = {1: "LSB", 2: "USB", 3: "CW", 5: "AM", 6: "DIGI", 7: "CWR"}
-ALLOWED = re.compile(r"(FA\d{11}|MD[123567]|BU|BD|TX|RX);")      # used with fullmatch
+WPM_MIN, WPM_MAX = 5, 60          # the panel offers these; the radio's own limits are not documented
+ALLOWED = re.compile(r"(FA\d{11}|MD[123567]|KS\d{3}|BU|BD|TX|RX);")      # used with fullmatch
 
 _FA = re.compile(r"^FA(\d{11});$")
 _MD = re.compile(r"^MD(\d);$")
 _TQ = re.compile(r"^TQ([01]);$")
 _SM = re.compile(r"^SM(-?\d+);$")
+_KS = re.compile(r"^KS(\d{3});$")
+_FW = re.compile(r"^FW(\d{4});$")
 _PC = re.compile(r"^PC(\d+);$")
 _SW = re.compile(r"^SW(\d+);$")
 
@@ -41,6 +44,8 @@ class Status:
     sm_raw: str = ""                    # the reply as received
     power_w: Optional[float] = None     # only while transmitting
     swr: Optional[float] = None
+    wpm: Optional[int] = None           # keyer speed, KS
+    width_hz: Optional[int] = None      # receive filter width, FW (the radio's own, read only)
     stamp: float = 0.0
 
 
@@ -104,6 +109,12 @@ class RadioLink:
         if code not in MODES:
             raise ValueError(f"mode {code} is not offered")
         self.send(f"MD{code};")
+
+    def set_wpm(self, wpm):
+        wpm = int(wpm)
+        if not WPM_MIN <= wpm <= WPM_MAX:
+            raise ValueError(f"{wpm} WPM is outside {WPM_MIN} to {WPM_MAX}")
+        self.send(f"KS{wpm:03d};")
 
     def set_tx(self, on):
         self.send("TX;" if on else "RX;")
@@ -204,6 +215,8 @@ class RadioLink:
         mode = _num(_MD, self._ask(cat, "MD;"))
         tq = _num(_TQ, self._ask(cat, "TQ;"))
         sm_raw = self._ask(cat, "SM;") or ""
+        wpm = _num(_KS, self._ask(cat, "KS;"))
+        width = _num(_FW, self._ask(cat, "FW;"))
         power = swr = None
         if tq == 1:
             power = _num(_PC, self._ask(cat, "PC;"), 10)
@@ -218,4 +231,6 @@ class RadioLink:
         self._set_status(freq=int(freq), mode=None if mode is None else int(mode),
                          tx=None if tq is None else bool(tq), sm=_num(_SM, sm_raw),
                          sm_raw=sm_raw, power_w=power, swr=swr, connected=True,
+                         wpm=None if wpm is None else int(wpm),
+                         width_hz=None if width is None else int(width),
                          message="connected")
