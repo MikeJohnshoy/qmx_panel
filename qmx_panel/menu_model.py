@@ -12,7 +12,9 @@ from .term import DOWN, ENTER, QUIT, UP, TermError, split_item
 LOCKED = ("hardware tests", "factory reset", "update firmware")
 ACTION_WORDS = ("reset", "calib", "update", "erase", "test", "restore", "default",
                 "format", "backup", "delete", "clear", "write", "flash", "load",
-                "firmware", "beacon", "sweep")
+                "firmware", "beacon", "sweep", "advanced", "experimental",
+                "danger", "caution", "proceed", "do not")
+ACTION_CHARS = "!?"                      # warnings and confirmation questions
 
 
 @dataclass
@@ -54,6 +56,7 @@ def load_tree(path):
 def is_denied(name):
     n = name.strip().lower()
     return (n in LOCKED or any(w in n for w in ACTION_WORDS)
+            or any(c in n for c in ACTION_CHARS)
             or tx_guard.row_transmits(name) is not None)
 
 
