@@ -68,6 +68,17 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(f.path, [])
         self.assertTrue(sess.at_main_menu())
 
+    def test_rows_with_an_empty_value_are_items_not_sub_menus(self):
+        f = Fake()
+        sess = TermSession(f, **FAST)
+        sess.enter()
+        root = crawl(sess)
+        messages = next(n for n in root.children if n.name == "Messages")
+        self.assertEqual([(c.name, c.kind) for c in messages.children][:2],
+                         [("Message 1", "item"), ("Message 2", "item")])
+        for path in f.entered:
+            self.assertNotIn("Message 1", path)
+
     def test_crawl_when_the_lists_start_on_a_remembered_row(self):
         f = Fake()
         f.sel[()] = 1                                        # main menu remembered on Hardware tests

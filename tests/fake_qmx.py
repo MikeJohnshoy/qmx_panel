@@ -115,6 +115,7 @@ class FakeQMX:
     def _draw(self):
         rows = [[" "] * 80 for _ in range(24)]
         rev = [[False] * 80 for _ in range(24)]
+        cursor = None                           # shown only on a selected value
 
         def put(r, c, text, r7=False):
             for j, ch in enumerate(text):
@@ -145,11 +146,13 @@ class FakeQMX:
                 y = top + 2 + j
                 chosen = first + j == s and depth == len(self.path)
                 put(y, left + 2, f" {n:<20}" if has_values else f" {n:<{width - 5}}",
-                    chosen and not v)
-                if v:                               # a row with a value shows the selection on the value
+                    chosen and v is None)
+                if v is not None:                   # a row with a value shows the selection on the value
                     put(y, left + 23, v, chosen)
+                    if chosen:
+                        cursor = (y, left + 23 + len(v))
         put(23, 0, f" QMX v{self.fw}   QRP Labs, 2026 ")
-        out = "\x1b[2J\x1b[H"
+        out = "\x1b[2J\x1b[H\x1b[?25l"
         for r in range(24):
             line, on = "", False
             for c in range(80):
@@ -158,4 +161,6 @@ class FakeQMX:
                     on = rev[r][c]
                 line += rows[r][c]
             out += f"\x1b[{r + 1};1H" + line + OFF
+        if cursor:
+            out += f"\x1b[{cursor[0] + 1};{cursor[1] + 1}H\x1b[?25h"
         self.out += out.encode()

@@ -193,3 +193,21 @@ class RealCrawlScreenTests(unittest.TestCase):
                 seen.setdefault(lv.title, (s.box_count(), lv.rows[:2]))
         self.assertEqual(seen["Audio"][0], 3)
         self.assertEqual(seen["Audio"][1], [("AGC settings", None), ("Volume step", "1dB")])
+
+
+class EmptyValueScreenTests(unittest.TestCase):
+    """Configuration > Messages: Message 1 has an empty value, so the only sign
+    that the row is selected is the radio's cursor on its value column."""
+
+    def test_selected_row_with_an_empty_value(self):
+        raw = (Path(__file__).parent / "data" / "messages_frame_fw_1_04_010.raw").read_bytes()
+        class Quiet:
+            def read(self, n): return b""
+        sess = TermSession(Quiet())
+        sess._feed(raw)
+        lv = sess.level()
+        self.assertEqual(lv.title, "Messages")
+        self.assertEqual(lv.selected(), ("Message 1", None))
+        self.assertTrue(lv.editable)
+        self.assertEqual(len(lv.rows), 14)
+        self.assertEqual(lv.rows[-1], ("Repeats", "0"))
