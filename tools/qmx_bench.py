@@ -368,6 +368,8 @@ def main():
     ap.add_argument("--find", action="store_true",
                     help="find the I/Q dial position using any steady signal")
     ap.add_argument("--tx", action="store_true", help="run transmit tests")
+    ap.add_argument("--tx-only", action="store_true",
+                    help="run only the transmit tests (no antenna needed, no receive tests)")
     ap.add_argument("--level", type=float, default=1.0,
                     help="TX tone 0-1; DiGi keys the PA only when the tone peaks above the "
                          "radio's Rise threshold (80%% of maximum)")
@@ -390,15 +392,16 @@ def main():
         if None in saved:
             sys.exit(f"radio did not report its state: {saved}")
         say(f"  radio state: {saved}")
-        test_audio(cat, indev)
-        if args.ref:
-            test_iq_position(cat, indev, args.ref)
-            cat.set(saved[0])
-        if args.find:
-            test_iq_find(cat, indev)
-        test_cw_decode(cat)
-        test_headphones(cat)
-        if args.tx:
+        if not args.tx_only:
+            test_audio(cat, indev)
+            if args.ref:
+                test_iq_position(cat, indev, args.ref)
+                cat.set(saved[0])
+            if args.find:
+                test_iq_find(cat, indev)
+            test_cw_decode(cat)
+            test_headphones(cat)
+        if args.tx or args.tx_only:
             cat.set(saved[0])
             test_tx(cat, outdev, min(max(args.level, 0.0), 1.0))
     except KeyboardInterrupt:
