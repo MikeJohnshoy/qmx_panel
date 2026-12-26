@@ -18,6 +18,8 @@ Never type printable characters from automation: that edits values.
 import re
 import threading
 import time
+from dataclasses import dataclass
+from typing import Optional
 
 import pyte
 
@@ -33,6 +35,27 @@ def clean_row(text):
 
 class TermError(Exception):
     pass
+
+
+def split_item(text):
+    """'Keyer mode      Ultimatic' -> ('Keyer mode', 'Ultimatic'); a row with
+    no value gives (name, None)."""
+    parts = re.split(r"\s{2,}", text.strip(), maxsplit=1)
+    return parts[0], (parts[1].strip() if len(parts) > 1 else None)
+
+
+@dataclass
+class Level:
+    """The innermost open box: its title, the rows visible in it as
+    (name, value), and the index of the selected row (None if not seen).
+    complete is False when the box has no bottom border on screen."""
+    title: str
+    rows: list
+    sel: Optional[int]
+    complete: bool
+
+    def selected(self):
+        return self.rows[self.sel] if self.sel is not None else None
 
 
 class TermSession:
@@ -119,6 +142,39 @@ class TermSession:
         return None
 
     highlighted = selected
+
+    def level(self):
+        """The innermost box on screen, read from its own columns so the
+        borders of the boxes around it are not mistaken for text. None if no
+        box is drawn."""
+        with self.lock:
+            ls = self.lines()
+            titles = [y for y in range(self.rows)
+                      if self._rev_row(y) and self._border(ls[y])]
+            if not titles:
+                return None
+            top, buf = titles[-1], self.screen.buffer
+            xs = [x for x in range(self.cols)
+                  if buf[top][x].reverse and buf[top][x].data.strip()]
+            left = self.screen.display[top].rfind("+", 0, xs[0])
+            right = self.screen.display[top].find("+", xs[-1])
+            if left < 0 or right < 0:
+                return None
+            title = self.screen.display[top][xs[0]:xs[-1] + 1].strip()
+            rows, sel, complete = [], None, False
+            for y in range(top + 1, self.rows):
+                line = self.screen.display[y]
+                if re.fullmatch(r"\+-+\+", line[left:right + 1]):
+                    complete = True
+                    break
+                inner = line[left + 1:right]
+                if not inner.strip():
+                    continue
+                if any(buf[y][x].reverse and buf[y][x].data.strip()
+                       for x in range(left + 1, right)):
+                    sel = len(rows)
+                rows.append(split_item(inner))
+            return Level(title, rows, sel, complete)
 
     def find_row(self, text):
         text = text.lower()

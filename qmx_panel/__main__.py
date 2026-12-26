@@ -14,7 +14,7 @@ from .radio import qmx_ports
 from .settings_view import RadioMenuView
 from .terminal_view import TerminalView
 
-SAMPLE = Path(__file__).resolve().parent.parent / "data" / "menu_sample_1_02_000a.json"
+LOG_DIR = Path.home() / ".qmx_panel" / "last_read"
 
 
 def main():
@@ -36,24 +36,23 @@ def main():
     term = TerminalView(nb, port)
     nb.add(term, text="Terminal")
 
-    def read():
+    def read(progress):
         if term.ctl and term.ctl.is_open:
             raise RuntimeError("close the Terminal tab first")
         p = port()
         if not p:
             raise RuntimeError("no QMX serial port found")
-        fw, root, ok = read_menu(p)
+        fw, root, ok = read_menu(p, progress=progress, log_dir=LOG_DIR)
+        save_tree(args.cache, fw, root)
         if not ok:
             raise RuntimeError("the radio did not return to CAT mode; restart it with its power knob")
-        save_tree(args.cache, fw, root)
         return fw, root
 
     view = RadioMenuView(nb, read_callback=read)
     nb.add(view, text="Radio")
-    src, note = ((Path(args.cache), "(cached)") if Path(args.cache).exists()
-                 else (SAMPLE, "(sample from the manual)"))
-    fw, root = load_tree(src)
-    view.load(root, fw, note)
+    if Path(args.cache).exists():
+        fw, root = load_tree(args.cache)
+        view.load(root, fw, "(saved from the last read)")
 
     def tab_changed(_e):
         if nb.select() != str(term):

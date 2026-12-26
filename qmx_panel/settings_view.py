@@ -9,10 +9,10 @@ from .menu_model import Node
 class RadioMenuView(ttk.Frame):
     def __init__(self, master, read_callback=None, **kw):
         super().__init__(master, **kw)
-        self.read_callback = read_callback      # () -> (firmware, Node); runs in a thread
+        self.read_callback = read_callback      # (progress) -> (firmware, Node); runs in a thread
         self.root_node = None
         self.filter_var = tk.StringVar()
-        self.status_var = tk.StringVar(value="No menu loaded")
+        self.status_var = tk.StringVar(value="No menu read yet: press Read from radio")
 
         bar = ttk.Frame(self)
         bar.pack(fill="x", padx=6, pady=6)
@@ -81,7 +81,9 @@ class RadioMenuView(ttk.Frame):
 
         def work():
             try:
-                fw, root = self.read_callback()
+                fw, root = self.read_callback(
+                    lambda name: self.after(0, self.status_var.set,
+                                            f"Reading the radio's menus... {name}"))
                 self.after(0, lambda: self._done(fw, root, None))
             except Exception as e:                       # shown, never raised into Tk
                 self.after(0, lambda: self._done(None, None, e))
