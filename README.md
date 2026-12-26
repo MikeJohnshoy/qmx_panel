@@ -62,19 +62,21 @@ experimental **Radio** outline tab. There is no operating panel yet.
 The script puts the frequency, mode and I/Q setting back when it ends. It
 writes `qmx_bench_log.txt` and `iq_capture.wav` to the current folder.
 
-## Menu outline (Settings > Radio)
+## Settings window (Terminal and Radio tabs)
 
     py -m qmx_panel
 
-Opens a window with the QMX menus as a collapsible outline. It starts from a
-sample taken from the manual. "Read from radio" reads the real menus over the
-QMX terminal port and caches them. CAT pauses while it reads. It only reads;
-it changes nothing, and it never enters Hardware tests, Factory reset or
-Update firmware.
+- **Terminal:** the radio's own terminal menus. Use it to read and change any
+  setting. CAT pauses while it is open.
+- **Radio:** the menus as a collapsible outline. "Read from radio" reads the
+  tree (about a minute or two) and keeps it for the next start. It only reads:
+  it never types a value and never enters Hardware tests, Factory reset,
+  Update firmware or rows that look like actions.
 
-Before the first real read, run the capture tool and send me the output folder:
+If a read fails, the screens it saw are in `.qmx_panel\last_read` in your home
+folder. The same read can be run from a prompt, and saves its screens to a new
+folder in the current one:
 
-    py tools\qmx_term_capture.py --port COM3 --shallow
     py tools\qmx_term_capture.py --port COM3
 
 Tests (no radio needed): `py -m unittest discover -s tests`
