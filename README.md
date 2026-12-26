@@ -22,10 +22,9 @@ experimental **Radio** outline tab. There is no operating panel yet.
 - The look (colours, fonts, ttk "clam" style) comes from `qmx_panel/theme.py`,
   copied from maxibitx's rigctl_panel. The rounded custom widgets were not
   ported.
-- Untested on a real radio: the terminal screen layout, Ctrl-Q behaviour and
-  Backspace (0x7F) are taken from the Tab5 project's measurements and a
-  simulated radio. The Radio outline tab's crawler is secondary and
-  unverified.
+- Checked on a real QMX+ (firmware 1_04_010): the Terminal tab and reading the
+  Configuration menus into the Radio tab. Editing from the Radio tab is tested
+  against a simulated radio and a capture of a real edit, not yet on the radio.
 - Run the tests with `py -m unittest discover -s tests`. The plan is in
 [the design study](design_studies/qmx_panel_design_study.md).
 
@@ -69,9 +68,15 @@ writes `qmx_bench_log.txt` and `iq_capture.wav` to the current folder.
 - **Terminal:** the radio's own terminal menus. Use it to read and change any
   setting. CAT pauses while it is open.
 - **Radio:** the menus as a collapsible outline. "Read from radio" reads the
-  tree (about a minute or two) and keeps it for the next start. It only reads:
-  it never types a value and never enters Hardware tests, Factory reset,
-  Update firmware or rows that look like actions.
+  tree (about a minute or two) and keeps it for the next start. Reading never
+  changes a value and never enters Hardware tests, Factory reset, Update
+  firmware or rows that look like actions.
+  To change a value, double-click it and type the new one (a list value as the
+  radio shows it, a number in the row's own steps). The panel steps the value
+  with the arrow keys, reads it back from the radio and shows what the radio
+  holds. Protection, Band config., CAT and serial settings, TCXO and other
+  protected rows are read-only here; use the Terminal tab for those. Close the
+  Terminal tab first.
 
 If a read fails, the screens it saw are in `.qmx_panel\last_read` in your home
 folder. The same read can be run from a prompt, and saves its screens to a new
