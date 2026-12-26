@@ -229,3 +229,21 @@ class NarrowBoxScreenTests(unittest.TestCase):
         self.assertEqual(lv.rows[0], ("10MHz", "NO"))
         self.assertEqual(len(lv.rows), 8)
         self.assertTrue(lv.complete)
+
+
+class TitleAsWideAsTheBoxTests(unittest.TestCase):
+    """Configuration > VFO > RIT tune rates: the title fills the box, so the
+    top right corner is not drawn and the right edge comes from the bottom."""
+
+    def test_right_edge_from_the_bottom_border(self):
+        raw = (Path(__file__).parent / "data" / "rit_rates_frame_fw_1_04_010.raw").read_bytes()
+        class Quiet:
+            def read(self, n): return b""
+        sess = TermSession(Quiet())
+        sess._feed(raw)
+        self.assertEqual(sess.box_count(), 4)
+        lv = sess.level()
+        self.assertEqual(lv.title, "RIT tune rates")
+        self.assertEqual(lv.rows[0], ("1kHz", "NO"))
+        self.assertEqual(len(lv.rows), 5)
+        self.assertTrue(lv.complete)
