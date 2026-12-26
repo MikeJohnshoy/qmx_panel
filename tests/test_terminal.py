@@ -160,3 +160,36 @@ class RealScreenTests(unittest.TestCase):
         main = [s.at_main_menu() for s in self.frames()]
         self.assertTrue(main[0])
         self.assertFalse(all(main))
+
+
+class RealCrawlScreenTests(unittest.TestCase):
+    """A real read of Configuration > Audio > AGC settings (firmware 1_04_010)."""
+
+    def screens(self):
+        raw = (Path(__file__).parent / "data" / "menu_crawl_fw_1_04_010.raw").read_bytes()
+        class Quiet:
+            def read(self, n): return b""
+        sess = TermSession(Quiet())
+        for part in raw.split(b"\x1b[2J")[1:]:
+            sess._feed(b"\x1b[2J" + part)
+            yield sess
+
+    def test_selected_value_next_to_a_border_fragment_is_not_a_title(self):
+        for s in self.screens():
+            lv = s.level()
+            if lv and lv.title == "AGC settings":
+                self.assertEqual(s.box_count(), 4)
+                self.assertEqual(lv.selected(), ("Hang time", "80"))
+                self.assertEqual(len(lv.rows), 11)
+                self.assertTrue(lv.complete)
+                return
+        self.fail("AGC settings screen not found")
+
+    def test_boxes_audio_and_selected_values(self):
+        seen = {}
+        for s in self.screens():
+            lv = s.level()
+            if lv:
+                seen.setdefault(lv.title, (s.box_count(), lv.rows[:2]))
+        self.assertEqual(seen["Audio"][0], 3)
+        self.assertEqual(seen["Audio"][1], [("AGC settings", None), ("Volume step", "1dB")])

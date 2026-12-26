@@ -143,10 +143,11 @@ class FakeQMX:
             first = min(max(0, s - shown + 1), len(items) - shown)
             for j, (n, v) in enumerate(items[first:first + shown]):
                 y = top + 2 + j
+                chosen = first + j == s and depth == len(self.path)
                 put(y, left + 2, f" {n:<20}" if has_values else f" {n:<{width - 5}}",
-                    first + j == s and depth == len(self.path))
-                if v:
-                    put(y, left + 23, v)
+                    chosen and not v)
+                if v:                               # a row with a value shows the selection on the value
+                    put(y, left + 23, v, chosen)
         put(23, 0, f" QMX v{self.fw}   QRP Labs, 2026 ")
         out = "\x1b[2J\x1b[H"
         for r in range(24):
