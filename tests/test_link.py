@@ -121,6 +121,24 @@ class LinkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             link.set_frequency(500)
 
+    def test_the_cat_log_shows_commands_and_changed_answers(self):
+        import tempfile
+        path = Path(tempfile.mkdtemp()) / "cat.log"
+        f = Fake()
+        link = RadioLink(lambda: "COM9", factory=f, interval=0.01, log_path=path)
+        link.start()
+        try:
+            self.assertTrue(wait_for(lambda: link.status().mode == 3))
+            link.set_mode(7)
+            self.assertTrue(wait_for(lambda: link.status().mode == 7))
+        finally:
+            link.stop()
+        text = path.read_text()
+        self.assertIn("sent MD7;", text)
+        self.assertIn("MD; -> 'MD3;'", text)
+        self.assertIn("MD; -> 'MD7;'", text)
+        self.assertEqual(text.count("FA; ->"), 1)              # unchanged answers are not repeated
+
     def test_no_port_is_reported_and_the_link_keeps_trying(self):
         link = RadioLink(lambda: None, factory=Fake(), interval=0.01)
         link.start()
