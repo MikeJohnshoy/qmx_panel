@@ -23,7 +23,7 @@ import pyte
 
 UP, DOWN, RIGHT, LEFT = b"\x1b[A", b"\x1b[B", b"\x1b[C", b"\x1b[D"
 ENTER, QUIT, BKSP, ESC = b"\r", b"\x11", b"\x7f", b"\x1b"
-FW_RE = re.compile(r"\b(\d_\d\d_\d{3}[a-z]?)\b")
+FW_RE = re.compile(r"(?<!\d)(\d_\d\d_\d{3}[a-z]?)\b")
 
 
 def clean_row(text):
