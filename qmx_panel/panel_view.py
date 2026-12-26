@@ -8,7 +8,7 @@ from . import theme
 from .bands import BANDS, band_ft8, band_of, format_frequency, parse_frequency
 from .link import MODES
 
-STEPS = (10, 100, 500, 1000, 10000)          # Hz per tuning click
+STEPS = (10, 100, 500, 1000)                 # Hz per tuning click until the radio's own list is known
 POLL_MS = 150
 NOTE_SECONDS = 6
 
@@ -49,12 +49,10 @@ class PanelView(ttk.Frame):
         ttk.Button(tune, text="-", width=3, command=lambda: self.nudge(-1)).pack(side="left", padx=(8, 2))
         ttk.Button(tune, text="+", width=3, command=lambda: self.nudge(1)).pack(side="left", padx=2)
         ttk.Label(tune, text="step", style="Muted.TLabel").pack(side="left", padx=(12, 4))
+        self.step_box = ttk.Frame(tune)
+        self.step_box.pack(side="left")
         self.step_btns = {}
-        for st in STEPS:
-            b = ttk.Button(tune, text=f"{st} Hz" if st < 1000 else f"{st // 1000} kHz",
-                           command=lambda s=st: self.set_step(s))
-            b.pack(side="left", padx=2)
-            self.step_btns[st] = b
+        self.set_steps(STEPS)
         ttk.Label(tune, text="Go to", style="Muted.TLabel").pack(side="left", padx=(18, 4))
         e = ttk.Entry(tune, textvariable=self.goto_var, width=12)
         e.pack(side="left")
@@ -109,6 +107,24 @@ class PanelView(ttk.Frame):
     def note(self, text):
         self.msg_var.set(text)
         self.note_until = time.monotonic() + NOTE_SECONDS
+
+    def set_steps(self, rates):
+        """Offer these tuning steps (Hz): the radio's enabled VFO tune rates."""
+        rates = tuple(rates) or STEPS
+        if tuple(self.step_btns) == rates:
+            return
+        for b in self.step_btns.values():
+            b.destroy()
+        self.step_btns = {}
+        for st in rates:
+            text = (f"{st // 1_000_000} MHz" if st >= 1_000_000 else
+                    f"{st // 1000} kHz" if st >= 1000 else f"{st} Hz")
+            b = ttk.Button(self.step_box, text=text, command=lambda s=st: self.set_step(s))
+            b.pack(side="left", padx=2)
+            self.step_btns[st] = b
+        if self.step.get() not in self.step_btns:
+            self.step.set(100 if 100 in self.step_btns else rates[0])
+        self._mark_step()
 
     def set_step(self, hz):
         self.step.set(hz)

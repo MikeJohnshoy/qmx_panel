@@ -53,6 +53,24 @@ def load_tree(path):
 
 
 
+_RATE = re.compile(r"(\d+)\s*(MHz|kHz|Hz)", re.I)
+_UNIT = {"mhz": 1_000_000, "khz": 1000, "hz": 1}
+
+
+def enabled_tune_rates(root):
+    """The VFO tune rates the radio has switched on (Configuration, VFO, VFO tune
+    rates), in Hz, smallest first. An empty list if the tree does not hold them."""
+    rates = set()
+    for node, _depth in root.walk():
+        if node.name.strip().lower() != "vfo tune rates":
+            continue
+        for row in node.children:
+            m = _RATE.fullmatch(row.name.strip())
+            if m and (row.value or "").strip().upper() == "YES":
+                rates.add(int(m.group(1)) * _UNIT[m.group(2).lower()])
+    return sorted(rates)
+
+
 def is_denied(name):
     n = name.strip().lower()
     return (n in LOCKED or any(w in n for w in ACTION_WORDS)

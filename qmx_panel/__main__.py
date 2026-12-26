@@ -10,7 +10,7 @@ from pathlib import Path
 from tkinter import ttk
 
 from . import theme
-from .menu_model import load_tree, save_tree
+from .menu_model import enabled_tune_rates, load_tree, save_tree
 from .link import RadioLink
 from .menu_reader import edit_menu, read_menu
 from .panel_view import PanelView
@@ -83,6 +83,11 @@ def main():
 
     def tab_changed(_e):
         if nb.select() == str(panel):
+            if Path(args.cache).exists():
+                try:
+                    panel.set_steps(enabled_tune_rates(load_tree(args.cache)[1]))
+                except (OSError, ValueError, KeyError):
+                    pass
             link.start()
         else:
             link.stop()
