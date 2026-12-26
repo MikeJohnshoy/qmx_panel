@@ -49,8 +49,7 @@ bench (2026-12-26, RX outside band ON): with `Q9 1;` the QMX headphone jack stil
 carries normal receive audio. So the operator can listen through the radio's own
 filters, noise blanking and AGC while USB carries I/Q for the display and for the
 digital-mode audio. **Decided:** no audio cable from the headphone jack to the PC;
-the digital-mode audio comes from qmx_panel's demodulator. Not yet known:
-whether the sidetone still reaches the jack in I/Q mode (none was heard).
+the digital-mode audio comes from qmx_panel's demodulator.
 
 ## 3. Architecture
 
@@ -158,19 +157,28 @@ question 8 waits for the audio pass-through (step 7).
 1. Which COM port and audio devices does Windows show, and can the program find
    them without being told?
 2. In audio mode, does USB audio sent to the radio transmit cleanly after `TX;`
-   in DiGi mode?
+   in DiGi mode? **Open.** The first try (tone at 50% of full scale, Digi VOX
+   OFF, `TX;` sent) put the radio in transmit (`TQ1;`) but read 0 W. The
+   manual says DiGi keys the PA only when the tone peaks above the Rise
+   threshold (80% of maximum). Retest at full level (`--tx`, now the default).
+   The Digi VOX setting should not matter: with VOX OFF the manual has the host
+   enable transmit with a CAT command, which is what the script does.
 3. The same in I/Q mode. If it fails, can `TA` (tone frequency commands) be used?
+   **Open.** With `TA1500;` the radio read 5.0 W with SWR 1.05 into the dummy
+   load, so it appears to transmit; no tone was confirmed because nothing was
+   listening. Check with a second receiver.
 4. In I/Q mode, where is the dial? **Answered:** at +12 kHz in the I/Q baseband
    (measured +11996 Hz with a carrier 1 and 2 kHz above the dial), and the
    sideband is upright: a higher RF frequency is a higher baseband frequency
    with I on the left channel and Q on the right. In CW mode a carrier on the
    dial appeared at +12.7 kHz, so the marker is offset by the 700 Hz CW offset.
    Re-measure on another band and mode before relying on it.
-5. Does `TB;` still return decoded CW in I/Q mode? **Answered:** yes, it returns
-   text. Two earlier runs returned nothing; the cause is unknown. Decode quality in I/Q mode against audio mode is not compared.
+5. Does `TB;` still return decoded CW in I/Q mode? **Inconsistent:** text in one
+   run, nothing in three others. Cause unknown; compare again on a steady CW
+   signal.
 6. In I/Q mode, do the QMX headphones still carry normal audio and sidetone?
-   **Answered for audio:** yes, it sounds normal. **Sidetone:** none heard with
-   the paddle tapped in I/Q mode; check with I/Q off and with practice mode on.
+   **Answered:** normal audio, yes. Sidetone was heard clearly when keying into
+   a dummy load. An earlier run heard none (how the paddle was keyed was not recorded).
 7. How long does a `Q9` switch take, and does anything else reset? **Answered:**
    about 110 ms; frequency and mode were unchanged by the switch.
 8. How long is the delay from the radio to the PC speakers? For CW sending, the
