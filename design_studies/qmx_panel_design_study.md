@@ -1,6 +1,6 @@
 # qmx_panel: design study
 
-Status: 2026-12-26. The Terminal tab and the Radio tab's menu reader work on a QMX+ (firmware 1_04_010). Editing from the Radio tab works on the radio for yes/no and number values. Nothing else here has been built.
+Status: 2026-12-26. The Terminal tab and the Radio tab's menu reader work on a QMX+ (firmware 1_04_010). Editing from the Radio tab works on the radio for yes/no and number values. The Panel tab (frequency, band, mode, TX state) is built and tested against a simulated radio, not yet run on the real one. Nothing else here has been built.
 
 ## 1. Goal
 
@@ -65,8 +65,9 @@ the digital-mode audio comes from qmx_panel's demodulator.
                       +------------------------------------------------+
 ```
 
-- `radio.py` is the only code that talks CAT. The panel and TCI both go through
-  it, as both control surfaces go through `radio.c` in maxibitx.
+- `radio.py` and `link.py` are the only code that talks CAT (`link.py` is the live
+  polling link, `radio.py` the serial layer). The panel and TCI both go through
+  them, as both control surfaces go through `radio.c` in maxibitx.
 - The panel is part of the same program, so rigctld and the UDP I/Q stream are
   not needed between them. rigctld can be added later for other programs.
 
@@ -120,10 +121,10 @@ qmx_panel/
   design_studies/  this study
   qmx_panel/       radio.py term.py terminal_core.py terminal_view.py tx_guard.py
                    theme.py menu_model.py menu_reader.py menu_edit.py
-                   settings_view.py
-                   later: audio.py tci.py spectrum.py panel.py
+                   settings_view.py link.py bands.py panel_view.py
+                   later: audio.py tci.py spectrum.py
   tests/           fake_qmx.py (CAT and terminal menus), test_menu.py,
-                   test_terminal.py, test_edit.py, data/ (real terminal captures)
+                   test_terminal.py, test_edit.py, test_link.py, data/ (real terminal captures)
   tools/           qmx_bench.py  qmx_term_capture.py
 ```
 
@@ -142,7 +143,7 @@ built and tested before the audio and TCI questions are answered. See
 | 3 | Editing from the Radio tab: yes/no and numbers; list values built, not yet tried on the radio; text entries not built. Protected rows stay locked | Done; Sidetone volume and Keyer swap set and read back on a QMX+ |
 | 4 | Second serial port, so menus and CAT can work together | Menu open while the dial keeps tuning |
 | 5 | `tools/qmx_bench.py` tests that are still open: `--find`, transmit (section 9) | Bench questions answered |
-| 6 | CAT panel: band, frequency, mode, S-meter | The panel and the radio's display stay in step |
+| 6 | CAT panel: band, frequency, mode, S-meter (built, not yet tried on the radio; RIT, volume, keyer speed and split not built; S-meter shows the raw `SM` reply until its scale is known) | The panel and the radio's display stay in step |
 | 7 | Audio pass-through to speakers | Receive audio is clean |
 | 8 | TCI control, then TCI audio and PTT | Log4OM follows the radio; an FT8 contact is made |
 | 9 | CW macros, typed text, decoded text | A CW contact is made from the panel |
