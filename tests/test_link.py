@@ -121,6 +121,25 @@ class LinkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             link.set_frequency(500)
 
+    def test_keyer_speed_and_filter_width_follow_the_radio(self):
+        f = Fake()
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().wpm == 12))
+            self.assertEqual(link.status().width_hz, 300)          # CW
+            link.set_wpm(18)
+            self.assertTrue(wait_for(lambda: link.status().wpm == 18))
+            link.set_mode(2)
+            self.assertTrue(wait_for(lambda: link.status().width_hz == 2500))
+        finally:
+            link.stop()
+        self.assertIn("KS018", f.cat_log)
+        for bad in (4, 61, 0, -1):
+            with self.assertRaises(ValueError):
+                link.set_wpm(bad)
+        self.assertFalse(ALLOWED.fullmatch("KS18;"))
+        self.assertFalse(ALLOWED.fullmatch("KS018\n;"))
+
     def test_the_cat_log_shows_commands_and_changed_answers(self):
         import tempfile
         path = Path(tempfile.mkdtemp()) / "cat.log"

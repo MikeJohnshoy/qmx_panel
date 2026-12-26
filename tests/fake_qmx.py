@@ -23,7 +23,7 @@ TX_WORDS = ("sweep", "pa mod", "adc", "calibration")
 class FakeQMX:
     def __init__(self, firmware="1_04_010"):
         self.pend = b""
-        self.state = {"FA": "00007041910", "MD": "3", "Q9": "1", "TQ": "0", "SM": "0123"}
+        self.state = {"FA": "00007041910", "MD": "3", "Q9": "1", "TQ": "0", "SM": "0123", "KS": "012"}
         self.cat_log = []                  # every CAT command received
         self.tree = json.loads(DATA.read_text())["root"]
         self.fw = firmware
@@ -78,11 +78,12 @@ class FakeQMX:
         elif c in ("TX", "RX"): self.state["TQ"] = "1" if c == "TX" else "0"
         elif c in ("BU", "BD"):
             self.state["FA"] = "%011d" % (int(self.state["FA"]) + (1 if c == "BU" else -1) * 1_000_000)
+        elif c == "FW": r = "FW" + {"3": "0300", "6": "3200"}.get(self.state["MD"], "2500")
         elif c == "PC": r = "PC56" if self.state["TQ"] == "1" else "PC00"
         elif c == "SW": r = "SW111" if self.state["TQ"] == "1" else "SW"
         elif c in self.state: r = c + self.state[c]
         elif c.startswith("Q9 "): self.state["Q9"] = c[3]
-        elif c[:2] in ("FA", "MD"): self.state[c[:2]] = c[2:]
+        elif c[:2] in ("FA", "MD", "KS"): self.state[c[:2]] = c[2:]
         if r: self.out += (r + ";").encode()
 
     # ---- terminal
