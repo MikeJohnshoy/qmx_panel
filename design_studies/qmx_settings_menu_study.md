@@ -63,10 +63,12 @@ CAT has no commands for menu items. The route is the QMX terminal mode:
   value can change.
 - It reads each list by stepping Down until the first row comes round again.
   That works for lists longer than the screen.
-- It enters only rows that show no value. It never enters Hardware tests,
-  Factory reset, Update firmware, or a row whose name suggests an action (reset,
-  calibrate, test, sweep, load, erase and similar) or transmits. Those rows are
-  listed as "(not entered)".
+- It enters only rows that show no value and whose selection leaves the cursor
+  hidden. It never enters Hardware tests, Factory reset, Update firmware,
+  Advanced config, Experimental, rows whose name suggests an action (reset,
+  calibrate, test, sweep, load, erase and similar), rows that transmit, or any
+  row whose name holds `!` or `?` (warnings and confirmation questions, such as
+  "CAUTION! Danger! Proceed anyway?"). Those rows are listed as "(not entered)".
 - It checks the screen after every Enter and Ctrl-Q (one box more or one less)
   and stops with an error if it differs.
 - The result is cached per user in `~/.qmx_panel/menu.json`. The screens seen
