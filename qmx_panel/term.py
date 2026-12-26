@@ -123,9 +123,9 @@ class TermSession:
         return any(line[x].reverse and line[x].data.strip() for x in range(self.cols))
 
     def _title_rows(self):
-        """Rows holding a box title: reverse text right after '+---' and
-        before a dash or the corner. A selected value that happens to sit next to
-        a border fragment of a box underneath is not a title."""
+        """Rows holding a box title: reverse text right after '+---'. A
+        selected value next to a border fragment of a box underneath is not
+        a title."""
         rows = []
         for y in range(self.rows):
             xs = [x for x in range(self.cols)
@@ -134,7 +134,7 @@ class TermSession:
             if not xs:
                 continue
             line = self.screen.display[y]
-            if line[max(0, xs[0] - 4):xs[0]] == "+---" and line[xs[-1] + 1:xs[-1] + 2] in ("-", "+"):
+            if line[max(0, xs[0] - 4):xs[0]] == "+---":
                 rows.append(y)
         return rows
 
@@ -168,14 +168,25 @@ class TermSession:
             xs = [x for x in range(self.cols)
                   if buf[top][x].reverse and buf[top][x].data.strip()]
             left = self.screen.display[top].rfind("+", 0, xs[0])
-            right = self.screen.display[top].find("+", xs[-1])
-            if left < 0 or right < 0:
+            if left < 0:
                 return None
             title = self.screen.display[top][xs[0]:xs[-1] + 1].strip()
+            # The right edge comes from the bottom border: a title as wide as
+            # the box overwrites the top right corner.
+            bottom, right = None, None
+            for y in range(top + 1, self.rows):
+                m = re.match(r"\+-+\+", self.screen.display[y][left:])
+                if m:
+                    bottom, right = y, left + m.end() - 1
+                    break
+            if right is None:
+                right = self.screen.display[top].find("+", xs[-1])
+            if right < 0:
+                right = min(self.cols - 1, xs[-1] + 4)
             rows, ys, sel, complete = [], [], None, False
             for y in range(top + 1, self.rows):
                 line = self.screen.display[y]
-                if re.fullmatch(r"\+-+\+", line[left:right + 1]):
+                if y == bottom:
                     complete = True
                     break
                 inner = line[left + 1:right]
