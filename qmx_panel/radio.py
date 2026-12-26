@@ -62,12 +62,21 @@ class Cat:
         return None
 
     def alive(self):
-        return self.query("ID;", timeout=0.5) is not None
+        """A lone ';' first ends whatever partial command the radio's parser
+        holds (probe bytes sent earlier), so ID; is read as a command."""
+        for _ in range(3):
+            self.send(";")
+            time.sleep(0.1)
+            if self.query("ID;", timeout=0.5) is not None:
+                return True
+        return False
 
     def save_state(self):
+        self.set(";", 0.1)
         return RadioState(self.query("FA;"), self.query("MD;"), self.query("Q9;"))
 
     def restore_state(self, st, settle=0.2):
+        self.set(";", 0.1)
         if st.md:
             self.set(st.md, settle)
         if st.fa:
