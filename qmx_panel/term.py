@@ -222,6 +222,10 @@ class TermSession:
 
     def cat_answers(self):
         self.ser.reset_input_buffer()
+        self.ser.write(b";")
+        self.ser.flush()
+        time.sleep(0.1)
+        self.ser.reset_input_buffer()
         self.ser.write(b"ID;")
         self.ser.flush()
         end = time.monotonic() + 1.0
