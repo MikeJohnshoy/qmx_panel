@@ -670,6 +670,37 @@
       "name": "Normal 5ms shape",
       "value": "ENABLED",
       "kind": "item"
+     },
+     {
+      "name": "Advanced config!",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "CAUTION! Danger! Proceed anyway?",
+        "value": null,
+        "kind": "submenu",
+        "children": [
+         {
+          "name": "Mod. high in RX",
+          "value": "ENABLED",
+          "kind": "item"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "Experimental",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "Polar mod",
+        "value": "OFF",
+        "kind": "item"
+       }
+      ]
      }
     ]
    },
