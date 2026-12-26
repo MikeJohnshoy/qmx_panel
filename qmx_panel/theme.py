@@ -48,6 +48,8 @@ def setup_style(root):
     s.configure("TButton", background=TILE, foreground=TEXT, padding=(10, 6),
                 font=(ui, 11, "bold"), borderwidth=1, focusthickness=0)
     s.map("TButton", background=[("active", TILE_HI), ("disabled", PANEL)])
+    s.configure("Meter.Horizontal.TProgressbar", troughcolor=INSET, background=ACCENT,
+                bordercolor=INSET, lightcolor=ACCENT, darkcolor=ACCENT)
     s.configure("On.TButton", background=ACCENT, foreground=ACCENT_INK)
     s.map("On.TButton", background=[("active", ACCENT), ("disabled", PANEL)])
     s.configure("TNotebook", background=GROUND, borderwidth=0)

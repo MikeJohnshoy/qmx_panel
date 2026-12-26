@@ -9,6 +9,7 @@ from .bands import BANDS, band_ft8, band_of, format_frequency, parse_frequency
 from .link import MODES
 
 STEPS = (10, 100, 500, 1000)                 # Hz per tuning click until the radio's own list is known
+SM_FULL = 80                                 # dB: the right end of the S-meter bar
 POLL_MS = 150
 NOTE_SECONDS = 6
 
@@ -97,8 +98,15 @@ class PanelView(ttk.Frame):
 
         meters = ttk.Frame(self)
         meters.pack(fill="x", padx=12, pady=8)
-        self.sm_lbl = ttk.Label(meters, text="S-meter: -", font=(mono, 13))
-        self.sm_lbl.pack(anchor="w")
+        row = ttk.Frame(meters)
+        row.pack(fill="x")
+        ttk.Label(row, text="S-meter").pack(side="left")
+        self.sm_bar = ttk.Progressbar(row, maximum=SM_FULL, length=320,
+                                      style="Meter.Horizontal.TProgressbar")
+        self.sm_bar.pack(side="left", padx=8)
+        self.sm_lbl = ttk.Label(row, text="-", width=10, font=(mono, 13))
+        self.sm_lbl.pack(side="left")
+        ttk.Label(row, text="the radio's SM reading in dB", style="Muted.TLabel").pack(side="left", padx=8)
         self.tx_lbl = ttk.Label(meters, text="", font=(mono, 13))
         self.tx_lbl.pack(anchor="w", pady=(4, 0))
 
@@ -227,7 +235,8 @@ class PanelView(ttk.Frame):
         self.state_lbl.config(text="TX" if st.tx else "RX" if st.tx is not None else "",
                               fg=theme.TX_RED if st.tx else theme.RIT_GREEN)
         self.ptt_btn.config(text="Unkey" if st.tx else "TX")
-        self.sm_lbl.config(text=f"S-meter (the radio's SM reply): {st.sm_raw.rstrip(';') or '-'}")
+        self.sm_bar["value"] = min(max(st.sm or 0, 0), SM_FULL)
+        self.sm_lbl.config(text="-" if st.sm is None else f"{st.sm} dB")
         if st.tx:
             p = "-" if st.power_w is None else f"{st.power_w:.1f} W"
             r = "-" if st.swr is None else f"{st.swr:.2f}"
