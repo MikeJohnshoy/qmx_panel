@@ -49,6 +49,7 @@ experimental **Radio** outline tab. There is no operating panel yet.
     py tools\qmx_bench.py
     py tools\qmx_bench.py --ref 10000
     py tools\qmx_bench.py --tx
+    py tools\qmx_bench.py --tx-only
 
 - `--list` shows the serial ports and audio devices and changes nothing.
 - With no options it checks CAT, the `Q9` switch, audio capture, CW decode and
@@ -57,6 +58,8 @@ experimental **Radio** outline tab. There is no operating panel yet.
   you can hear, such as WWV on 10000 kHz.
 - `--tx` adds the transmit tests. **Connect a dummy load first.** The script
   asks you to confirm.
+- `--tx-only` runs just the transmit tests, so the dummy load can stay on. The
+  CW decode test needs an antenna.
 
 The script puts the frequency, mode and I/Q setting back when it ends. It
 writes `qmx_bench_log.txt` and `iq_capture.wav` to the current folder.
