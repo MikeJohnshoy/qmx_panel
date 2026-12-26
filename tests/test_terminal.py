@@ -63,7 +63,7 @@ class ControllerTests(unittest.TestCase):
         f = Fake()
         c = ctl(f)
         c.open()
-        c.sess.key(DOWN); c.sess.key(DOWN)                  # Hardware tests
+        c.sess.key(DOWN)                                    # Hardware tests
         self.assertEqual(c.send_key(ENTER), (True, ""))     # entering the menu itself is fine
         settle(c)
         c.sess.pump()

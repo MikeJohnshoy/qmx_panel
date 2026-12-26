@@ -1,13 +1,14 @@
-"""A fake QMX serial port: CAT, plus terminal menus drawn the way the Tab5
-author measured them (nested boxes with reverse-video titles, reverse selected
-row, one Ctrl-Q per level, nothing drawn for Ctrl-Q at the main menu, 0x7F
-backspace, selection remembered between sessions)."""
+"""A fake QMX serial port: CAT, plus terminal menus drawn like a real QMX+
+(firmware 1_04_010): nested boxes, each one row down and one column right of
+its parent, with reverse-video titles; the selected name is reverse video;
+values sit in a column to the right; every key repaints the whole screen. One
+Ctrl-Q leaves one level, nothing is drawn for Ctrl-Q at the main menu, the
+selection of every list is remembered, and Up and Down wrap."""
 import json
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parent.parent / "data" / "menu_sample_1_02_000a.json"
-MAIN = ["Configuration", "Band configuration", "Hardware tests",
-        "PC and CAT", "System", "Exit terminal"]
+DATA = Path(__file__).resolve().parent / "data" / "fake_menu_1_04_010.json"
+MAIN = ["Configuration", "Hardware tests", "PC and CAT", "System", "Exit terminal"]
 HW = ["Audio filter sweep", "RF filter sweep", "Image sweep", "SWR measurement",
       "LPF filter sweep", "PA mod test", "Test ADC I/Q", "SSB Calibration", "Diagnostics"]
 UP, DOWN, ENTER, QUIT, BKSP = b"\x1b[A", b"\x1b[B", b"\r", b"\x11", b"\x7f"
@@ -16,7 +17,7 @@ TX_WORDS = ("sweep", "pa mod", "adc", "calibration")
 
 
 class FakeQMX:
-    def __init__(self, firmware="1_04_004"):
+    def __init__(self, firmware="1_04_010"):
         self.pend = b""
         self.state = {"FA": "00007041910", "MD": "3", "Q9": "1"}
         self.tree = json.loads(DATA.read_text())["root"]
@@ -29,6 +30,7 @@ class FakeQMX:
         self.entered = []
         self.transmitted = False
         self.edits = []
+        self.clip_long_lists = False   # long lists drawn without a bottom border
 
     # ---- serial API
     def open(self): pass
@@ -77,15 +79,15 @@ class FakeQMX:
         n = self.tree
         for name in path[1:]:
             n = next(c for c in n["children"] if c["name"] == name)
-        return [(c["name"], c.get("value")) for c in n.get("children", [])]
+        return [(c["name"], c.get("value")) for c in n.get("children", [])] or [("(empty)", "")]
 
     def _term_key(self, k):
         key = tuple(self.path)
         items = self._items(self.path)
         i = self.sel.get(key, 0)
-        if k == UP: i = max(0, i - 1)
+        if k == UP: i = (i - 1) % len(items)
         elif k == DOWN:
-            i = (i + 1) % len(items) if not self.path else min(len(items) - 1, i + 1)   # main menu wraps (measured)
+            i = (i + 1) % len(items)
         elif k == QUIT:
             if not self.path:
                 return                              # nothing drawn at the main menu
@@ -124,20 +126,28 @@ class FakeQMX:
             path = self.path[:depth]
             title = "Main menu" if depth == 0 else path[-1]
             items = self._items(path)
-            top, left, width = 1 + depth, depth, 46
-            h = min(len(items), 16) + 2
+            has_values = any(v is not None for _, v in items)
+            top, left = 1 + depth, 1 + depth
+            width = 41 if has_values else (20 if depth == 0 else 22)
+            room = 19 - top                           # keep the bottom border above the footer
+            shown = min(len(items), room)
+            bottom = top + shown + 3
             put(top, left, "+" + "-" * (width - 2) + "+")
-            put(top, left + 3, "---")
-            put(top, left + 6, title, True)
-            for r in range(1, h):
+            put(top, left + 1, "---")
+            put(top, left + 4, title, True)
+            for r in range(1, bottom - top):
                 put(top + r, left, "|" + " " * (width - 2) + "|")
-            put(top + h, left, "+" + "-" * (width - 2) + "+")
+            if not (self.clip_long_lists and len(items) > shown):
+                put(bottom, left, "+" + "-" * (width - 2) + "+")
             s = self.sel.get(tuple(path), 0)
-            first = max(0, s - 15)
-            for j, (n, v) in enumerate(items[first:first + 16]):
-                text = f" {n:<24}{v if v is not None else ''}"[:width - 2].ljust(width - 2)
-                put(top + 1 + j, left + 1, text, first + j == s and depth == len(self.path))
-        put(23, 0, f"QMX {self.fw}  QRP Labs")
+            first = min(max(0, s - shown + 1), len(items) - shown)
+            for j, (n, v) in enumerate(items[first:first + shown]):
+                y = top + 2 + j
+                put(y, left + 2, f" {n:<20}" if has_values else f" {n:<{width - 5}}",
+                    first + j == s and depth == len(self.path))
+                if v:
+                    put(y, left + 23, v)
+        put(23, 0, f" QMX v{self.fw}   QRP Labs, 2026 ")
         out = "\x1b[2J\x1b[H"
         for r in range(24):
             line, on = "", False
