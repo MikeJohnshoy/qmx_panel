@@ -3,9 +3,27 @@
 A QMX+ remote control panel for Windows: one USB-C cable to the radio, TCI
 for other programs.
 
-**Status: design and bench testing.** The first piece is the Settings window:
-a **Terminal** tab (the QMX's own terminal menus, in a window) and an
-experimental **Radio** outline tab. There is no operating panel yet.
+**Status: design and bench testing.** The window has a **Panel** tab (frequency,
+band, mode, transmit state), a **Terminal** tab (the QMX's own terminal menus,
+in a window) and a **Radio** outline tab. The Panel tab is new and untried on a
+radio. There is no audio, TCI or panadapter yet.
+
+## Panel tab
+
+    py -m qmx_panel            (or: py -m qmx_panel --port COM3)
+
+- Shows the radio's frequency, band, mode, RX/TX, the raw S-meter reply and, while
+  transmitting, power and SWR. It polls the radio over CAT about 5 times a second.
+- Tune with the mouse wheel over the frequency, the + and - buttons, or "Go to"
+  (kHz or MHz). The step buttons set the tuning step. Band Up and Down use the
+  radio's own band step; a band button returns to the last frequency used on that
+  band, or to its FT8 frequency.
+- Mode buttons: LSB, USB, CW, AM, DIGI, CWR.
+- "Allow transmit" must be ticked before the TX button works. Leaving the tab,
+  closing the window or unticking it sends RX.
+- The panel sends only `FA`, `MD`, `BU`, `BD`, `TX` and `RX` commands.
+- The Panel tab holds the serial port only while it is shown. Choosing the
+  Terminal or Radio tab releases the port so they can use it.
 
 ## Settings window
 
@@ -64,9 +82,7 @@ experimental **Radio** outline tab. There is no operating panel yet.
 The script puts the frequency, mode and I/Q setting back when it ends. It
 writes `qmx_bench_log.txt` and `iq_capture.wav` to the current folder.
 
-## Settings window (Terminal and Radio tabs)
-
-    py -m qmx_panel
+## Terminal and Radio tabs
 
 - **Terminal:** the radio's own terminal menus. Use it to read and change any
   setting. CAT pauses while it is open.
