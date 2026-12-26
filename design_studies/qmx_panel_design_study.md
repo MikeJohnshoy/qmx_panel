@@ -78,12 +78,12 @@ the digital-mode audio comes from qmx_panel's demodulator.
 | Frequency, mode | `FA`, `MD` (CW 3, CWR 7, DiGi 6, LSB 1, USB 2) |
 | PTT | `TX;` / `RX;` |
 | Paddle and straight key | Plugged into the QMX+; its keyer |
-| CW macros and typed text | `KY`; speed with `KS` |
+| CW macros and typed text | `KY`; speed with `KS` (get and set, `KS012;` is 12 WPM) |
 | CW decode | The QMX's own decoder, read with `TB;` |
 | FT8 transmit | WSJT-X audio from TCI, played into the QMX USB audio input |
 | RIT | `RT`, `RU`, `RD`, `RC` |
 | S-meter, power, SWR | `SM`, `PC`, `SW` |
-| Volume | PC volume for the speakers; `AG` for the QMX gain |
+| Volume | PC volume for the speakers; `AG` for the QMX gain (0.25 dB units, `AG0144;` is 36 dB) |
 
 The panel follows the QMX+'s way of doing things: its own names, steps and
 limits, and no controls it cannot honour. The maxibitx panel supplies the layout
@@ -152,7 +152,7 @@ built and tested before the audio and TCI questions are answered. See
 | 3 | Editing from the Radio tab: yes/no and numbers; list values built, not yet tried on the radio; text entries not built. Protected rows stay locked | Done; Sidetone volume and Keyer swap set and read back on a QMX+ |
 | 4 | Second serial port, so menus and CAT can work together | Menu open while the dial keeps tuning |
 | 5 | `tools/qmx_bench.py` tests that are still open: `--find`, transmit (section 9) | Bench questions answered |
-| 6 | CAT panel: band, frequency, mode, tuning steps from the radio's tune rates, S-meter (frequency, mode and band work on a QMX+; the tune-rate step buttons are untried; RIT, volume, keyer speed and split not built; S-meter shows the raw `SM` reply until its scale is known) | The panel and the radio's display stay in step |
+| 6 | CAT panel: band, frequency, mode, tuning steps from the radio's tune rates, S-meter (frequency, mode and band work on a QMX+; keyer speed, filter width and the tune-rate step buttons are untried; RIT, volume and split not built; S-meter shows the raw `SM` reply until its scale is known) | The panel and the radio's display stay in step |
 | 7 | Audio pass-through to speakers | Receive audio is clean |
 | 8 | TCI control, then TCI audio and PTT | Log4OM follows the radio; an FT8 contact is made |
 | 9 | CW macros, typed text, decoded text | A CW contact is made from the panel |
@@ -190,7 +190,16 @@ question 8 waits for the audio pass-through (step 7).
    a dummy load. An earlier run heard none (how the paddle was keyed was not recorded).
 7. How long does a `Q9` switch take, and does anything else reset? **Answered:**
    about 110 ms; frequency and mode were unchanged by the switch.
-8. How long is the delay from the radio to the PC speakers? For CW sending, the
+8. What do `FW`, `KS`, `RT`, `TR`, `AG`, `RG`, `SM`, `BN`, `SS` return?
+   **Answered** (`--readings`, 40 m): `FW` is 0300 in CW, 3200 in Digi and 2500 in
+   USB (the CW passband and SSB Filter RX settings); `KS012;` is 12 WPM; `RT0;` is
+   RIT off; `TR4;` is the 1 kHz tune rate; `AG0144;` is 36 dB (0.25 dB units);
+   `RG054;` is 54 dB (the band's RF gain); `BN03;` is band number 3, which is 40 m
+   (the 0-based column in Band config.); `SS2;` is the SSB transmit source
+   (external microphone). `SM` read 000 in CW and 013 to 014 in Digi and USB with
+   no signal, so its scale is still unknown: it needs readings from a weak and a
+   strong signal.
+9. How long is the delay from the radio to the PC speakers? For CW sending, the
    QMX headphones are likely the better monitor.
 
 ## 10. Decisions
