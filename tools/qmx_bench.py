@@ -368,7 +368,9 @@ def main():
     ap.add_argument("--find", action="store_true",
                     help="find the I/Q dial position using any steady signal")
     ap.add_argument("--tx", action="store_true", help="run transmit tests")
-    ap.add_argument("--level", type=float, default=0.5, help="TX tone 0-1")
+    ap.add_argument("--level", type=float, default=1.0,
+                    help="TX tone 0-1; DiGi keys the PA only when the tone peaks above the "
+                         "radio's Rise threshold (80%% of maximum)")
     args = ap.parse_args()
 
     if args.list:
