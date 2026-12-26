@@ -1,0 +1,1252 @@
+{
+ "firmware": "1_04_010",
+ "root": {
+  "name": "Configuration",
+  "value": null,
+  "kind": "group",
+  "children": [
+   {
+    "name": "Audio",
+    "value": null,
+    "kind": "group",
+    "children": [
+     {
+      "name": "AGC settings",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "AGC",
+        "value": "ON",
+        "kind": "item"
+       },
+       {
+        "name": "Threshold S",
+        "value": "8",
+        "kind": "item"
+       },
+       {
+        "name": "Slope dB per dB",
+        "value": "80",
+        "kind": "item"
+       },
+       {
+        "name": "Noise filter",
+        "value": "10",
+        "kind": "item"
+       },
+       {
+        "name": "Hang time",
+        "value": "80",
+        "kind": "item"
+       },
+       {
+        "name": "Smooth samples",
+        "value": "50",
+        "kind": "item"
+       },
+       {
+        "name": "Recovery dB/s",
+        "value": "10",
+        "kind": "item"
+       },
+       {
+        "name": "Sample blocks",
+        "value": "2",
+        "kind": "item"
+       },
+       {
+        "name": "S9 sounds like S",
+        "value": "9",
+        "kind": "item"
+       },
+       {
+        "name": "AGC display",
+        "value": "ON",
+        "kind": "item"
+       },
+       {
+        "name": "AGC dB per bar",
+        "value": "3",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "Volume step",
+      "value": "1dB",
+      "kind": "item"
+     },
+     {
+      "name": "Audio atten.",
+      "value": "0dB",
+      "kind": "item"
+     },
+     {
+      "name": "Mute at min. vol.",
+      "value": "NO",
+      "kind": "item"
+     }
+    ]
+   },
+   {
+    "name": "CW",
+    "value": null,
+    "kind": "group",
+    "children": [
+     {
+      "name": "CW Keyer",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "Keyer mode",
+        "value": "Ultimatic",
+        "kind": "item"
+       },
+       {
+        "name": "Keyer swap",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "Keyer weight",
+        "value": "500",
+        "kind": "item"
+       },
+       {
+        "name": "Auto Space",
+        "value": "OFF",
+        "kind": "item"
+       },
+       {
+        "name": "Semi QSK",
+        "value": "OFF",
+        "kind": "item"
+       },
+       {
+        "name": "Custom Semi QSK",
+        "value": "0",
+        "kind": "item"
+       },
+       {
+        "name": "Practice mode",
+        "value": "OFF",
+        "kind": "item"
+       },
+       {
+        "name": "Straight mode",
+        "value": "Both",
+        "kind": "item"
+       },
+       {
+        "name": "GPS protection",
+        "value": "ENABLED",
+        "kind": "item"
+       },
+       {
+        "name": "Key from USB DTR",
+        "value": "None",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "CW Decoder",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "Noise blnk.",
+        "value": "10",
+        "kind": "item"
+       },
+       {
+        "name": "Speed avg.",
+        "value": "7",
+        "kind": "item"
+       },
+       {
+        "name": "Ampl. avg.",
+        "value": "60",
+        "kind": "item"
+       },
+       {
+        "name": "Enable Rx",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "Enable Tx",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "Enable edit",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "Prefer prosigns",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "SK or VA",
+        "value": "SK",
+        "kind": "item"
+       },
+       {
+        "name": "Fullscreen mode",
+        "value": "None",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "CW passband",
+      "value": "300",
+      "kind": "item"
+     },
+     {
+      "name": "CW center",
+      "value": "700",
+      "kind": "item"
+     },
+     {
+      "name": "Auto-offset/tone",
+      "value": "YES",
+      "kind": "item"
+     },
+     {
+      "name": "CW offset",
+      "value": "700",
+      "kind": "item"
+     },
+     {
+      "name": "Sidetone freq.",
+      "value": "700",
+      "kind": "item"
+     },
+     {
+      "name": "Sidetone volume",
+      "value": "40",
+      "kind": "item"
+     },
+     {
+      "name": "Sidetone abs/rel",
+      "value": "Absolute",
+      "kind": "item"
+     },
+     {
+      "name": "Envelope shape",
+      "value": "Blackman-Harris",
+      "kind": "item"
+     },
+     {
+      "name": "Rise/Fall time",
+      "value": "5",
+      "kind": "item"
+     },
+     {
+      "name": "CW-R",
+      "value": "OFF",
+      "kind": "item"
+     },
+     {
+      "name": "Choose filters",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "50",
+        "value": "DISABLED",
+        "kind": "item"
+       },
+       {
+        "name": "100",
+        "value": "DISABLED",
+        "kind": "item"
+       },
+       {
+        "name": "150",
+        "value": "DISABLED",
+        "kind": "item"
+       },
+       {
+        "name": "200",
+        "value": "DISABLED",
+        "kind": "item"
+       },
+       {
+        "name": "250",
+        "value": "DISABLED",
+        "kind": "item"
+       },
+       {
+        "name": "300",
+        "value": "DISABLED",
+        "kind": "item"
+       },
+       {
+        "name": "400",
+        "value": "DISABLED",
+        "kind": "item"
+       },
+       {
+        "name": "500",
+        "value": "DISABLED",
+        "kind": "item"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Digi",
+    "value": null,
+    "kind": "group",
+    "children": [
+     {
+      "name": "VOX",
+      "value": "OFF",
+      "kind": "item"
+     },
+     {
+      "name": "Rise threshold",
+      "value": "80",
+      "kind": "item"
+     },
+     {
+      "name": "Fall threshold",
+      "value": "60",
+      "kind": "item"
+     },
+     {
+      "name": "Minimum cycles",
+      "value": "1",
+      "kind": "item"
+     },
+     {
+      "name": "Minimum samples",
+      "value": "480",
+      "kind": "item"
+     },
+     {
+      "name": "Discard samples",
+      "value": "1",
+      "kind": "item"
+     },
+     {
+      "name": "TX shift thrshld",
+      "value": "500",
+      "kind": "item"
+     },
+     {
+      "name": "Sideband",
+      "value": "USB",
+      "kind": "item"
+     }
+    ]
+   },
+   {
+    "name": "SSB",
+    "value": null,
+    "kind": "group",
+    "children": [
+     {
+      "name": "Filter RX",
+      "value": "2500",
+      "kind": "item"
+     },
+     {
+      "name": "Filter TX",
+      "value": "2500",
+      "kind": "item"
+     },
+     {
+      "name": "Input",
+      "value": "Ext. mic",
+      "kind": "item"
+     },
+     {
+      "name": "Microphone",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "Parametric EQ",
+        "value": null,
+        "kind": "submenu",
+        "children": [
+         {
+          "name": "Use EQ",
+          "value": "NO",
+          "kind": "item"
+         },
+         {
+          "name": "Global gain",
+          "value": "-20",
+          "kind": "item"
+         },
+         {
+          "name": "Bass Freq.",
+          "value": "300",
+          "kind": "item"
+         },
+         {
+          "name": "Bass Gain",
+          "value": "0",
+          "kind": "item"
+         },
+         {
+          "name": "Bass Slope",
+          "value": "0.7",
+          "kind": "item"
+         },
+         {
+          "name": "Treble Freq.",
+          "value": "2000",
+          "kind": "item"
+         },
+         {
+          "name": "Treble Gain",
+          "value": "0",
+          "kind": "item"
+         },
+         {
+          "name": "Treble Slope",
+          "value": "0.9",
+          "kind": "item"
+         }
+        ]
+       },
+       {
+        "name": "AGC",
+        "value": null,
+        "kind": "submenu",
+        "children": [
+         {
+          "name": "AGC ON",
+          "value": "YES",
+          "kind": "item"
+         },
+         {
+          "name": "Max gain",
+          "value": "10",
+          "kind": "item"
+         },
+         {
+          "name": "Hold time",
+          "value": "10",
+          "kind": "item"
+         },
+         {
+          "name": "Recovery",
+          "value": "2",
+          "kind": "item"
+         }
+        ]
+       },
+       {
+        "name": "Gain",
+        "value": "50",
+        "kind": "item"
+       },
+       {
+        "name": "Compression",
+        "value": "0",
+        "kind": "item"
+       },
+       {
+        "name": "Noise cncl.",
+        "value": "ON",
+        "kind": "item"
+       },
+       {
+        "name": "Noise gate",
+        "value": null,
+        "kind": "submenu",
+        "children": [
+         {
+          "name": "Noise gate",
+          "value": "ON",
+          "kind": "item"
+         },
+         {
+          "name": "Threshold",
+          "value": "70",
+          "kind": "item"
+         },
+         {
+          "name": "Samples",
+          "value": "99",
+          "kind": "item"
+         },
+         {
+          "name": "Attack slope",
+          "value": "10",
+          "kind": "item"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "USB Audio",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "Gain",
+        "value": "0",
+        "kind": "item"
+       },
+       {
+        "name": "Monitor",
+        "value": "0",
+        "kind": "item"
+       },
+       {
+        "name": "PTT from DTR",
+        "value": "None",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "VOX",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "VOX",
+        "value": "OFF",
+        "kind": "item"
+       },
+       {
+        "name": "VOX threshold",
+        "value": "20",
+        "kind": "item"
+       },
+       {
+        "name": "VOX hold time",
+        "value": "10",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "Drive level",
+      "value": "900",
+      "kind": "item"
+     },
+     {
+      "name": "CESSB",
+      "value": "ON",
+      "kind": "item"
+     },
+     {
+      "name": "Predistortion",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "Phase predistort",
+        "value": "ON",
+        "kind": "item"
+       },
+       {
+        "name": "Ampl. predistort",
+        "value": "ON",
+        "kind": "item"
+       },
+       {
+        "name": "Ampl. PD thresh.",
+        "value": "70",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "PTT to TX delay",
+      "value": "0",
+      "kind": "item"
+     },
+     {
+      "name": "Band auto U/LSB",
+      "value": "NO",
+      "kind": "item"
+     },
+     {
+      "name": "Symmetric phase",
+      "value": "YES",
+      "kind": "item"
+     }
+    ]
+   },
+   {
+    "name": "Presets",
+    "value": "(not entered)",
+    "kind": "skipped",
+    "children": []
+   },
+   {
+    "name": "Messages",
+    "value": null,
+    "kind": "group",
+    "children": [
+     {
+      "name": "Message 1",
+      "value": "",
+      "kind": "item"
+     },
+     {
+      "name": "Message 2",
+      "value": "",
+      "kind": "item"
+     },
+     {
+      "name": "Message 3",
+      "value": "",
+      "kind": "item"
+     },
+     {
+      "name": "Message 4",
+      "value": "",
+      "kind": "item"
+     },
+     {
+      "name": "Message 5",
+      "value": "",
+      "kind": "item"
+     },
+     {
+      "name": "Message 6",
+      "value": "",
+      "kind": "item"
+     },
+     {
+      "name": "Message 7",
+      "value": "",
+      "kind": "item"
+     },
+     {
+      "name": "Message 8",
+      "value": "",
+      "kind": "item"
+     },
+     {
+      "name": "Message 9",
+      "value": "",
+      "kind": "item"
+     },
+     {
+      "name": "Message 10",
+      "value": "",
+      "kind": "item"
+     },
+     {
+      "name": "Message 11",
+      "value": "",
+      "kind": "item"
+     },
+     {
+      "name": "Message 12",
+      "value": "",
+      "kind": "item"
+     },
+     {
+      "name": "Interval",
+      "value": "0",
+      "kind": "item"
+     },
+     {
+      "name": "Repeats",
+      "value": "0",
+      "kind": "item"
+     }
+    ]
+   },
+   {
+    "name": "VFO",
+    "value": null,
+    "kind": "group",
+    "children": [
+     {
+      "name": "VFO modes",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "A",
+        "value": "ENABLED",
+        "kind": "item"
+       },
+       {
+        "name": "B",
+        "value": "ENABLED",
+        "kind": "item"
+       },
+       {
+        "name": "Split",
+        "value": "ENABLED",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "VFO tune rates",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "10MHz",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "1MHz",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "100kHz",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "10kHz",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "1kHz",
+        "value": "YES",
+        "kind": "item"
+       },
+       {
+        "name": "500Hz",
+        "value": "YES",
+        "kind": "item"
+       },
+       {
+        "name": "100Hz",
+        "value": "YES",
+        "kind": "item"
+       },
+       {
+        "name": "10Hz",
+        "value": "YES",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "RIT tune rates",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "1kHz",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "500Hz",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "100Hz",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "10Hz",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "1Hz",
+        "value": "NO",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "PLL Denom. max.",
+      "value": "1048575",
+      "kind": "item"
+     }
+    ]
+   },
+   {
+    "name": "Virtual U3S",
+    "value": "(not entered)",
+    "kind": "skipped",
+    "children": []
+   },
+   {
+    "name": "Display/controls",
+    "value": null,
+    "kind": "group",
+    "children": [
+     {
+      "name": "Battery display",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "Enable",
+        "value": "OFF",
+        "kind": "item"
+       },
+       {
+        "name": "Batt. full",
+        "value": "12000",
+        "kind": "item"
+       },
+       {
+        "name": "Batt. step",
+        "value": "1000",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "Pwr/SWR display",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "Pwr/SWR display",
+        "value": "Graphs",
+        "kind": "item"
+       },
+       {
+        "name": "Power fullscale",
+        "value": "6W",
+        "kind": "item"
+       },
+       {
+        "name": "Update interval",
+        "value": "99",
+        "kind": "item"
+       },
+       {
+        "name": "TX->RX hang time",
+        "value": "50",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "S-meter display",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "S-meter",
+        "value": "Graph",
+        "kind": "item"
+       },
+       {
+        "name": "Update interval",
+        "value": "50",
+        "kind": "item"
+       },
+       {
+        "name": "AGC display",
+        "value": "ON",
+        "kind": "item"
+       },
+       {
+        "name": "AGC dB per bar",
+        "value": "3",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "Dbl. click",
+      "value": "500",
+      "kind": "item"
+     },
+     {
+      "name": "Band change",
+      "value": "20",
+      "kind": "item"
+     },
+     {
+      "name": "Volume change",
+      "value": "20",
+      "kind": "item"
+     },
+     {
+      "name": "Cursor blink",
+      "value": "OFF",
+      "kind": "item"
+     },
+     {
+      "name": "Custom splash",
+      "value": "NO",
+      "kind": "item"
+     },
+     {
+      "name": "Clock",
+      "value": "OFF",
+      "kind": "item"
+     },
+     {
+      "name": "Delim.",
+      "value": ",",
+      "kind": "item"
+     },
+     {
+      "name": "Backlight",
+      "value": "ON",
+      "kind": "item"
+     },
+     {
+      "name": "Mode as Char",
+      "value": "NO",
+      "kind": "item"
+     }
+    ]
+   },
+   {
+    "name": "Protection",
+    "value": null,
+    "kind": "group",
+    "children": [
+     {
+      "name": "Max. PA voltage",
+      "value": "10.0",
+      "kind": "item"
+     },
+     {
+      "name": "SWR protection",
+      "value": "ENABLED",
+      "kind": "item"
+     },
+     {
+      "name": "SWR threshold",
+      "value": "3",
+      "kind": "item"
+     },
+     {
+      "name": "Protection reset",
+      "value": "None",
+      "kind": "item"
+     },
+     {
+      "name": "SWR timeout",
+      "value": "0",
+      "kind": "item"
+     },
+     {
+      "name": "SWR warn style",
+      "value": "Flashing",
+      "kind": "item"
+     },
+     {
+      "name": "Tune %",
+      "value": "50",
+      "kind": "item"
+     },
+     {
+      "name": "GPS protection",
+      "value": "ENABLED",
+      "kind": "item"
+     },
+     {
+      "name": "Supply voltage",
+      "value": "Prevent TX",
+      "kind": "item"
+     },
+     {
+      "name": "Min voltage",
+      "value": "7",
+      "kind": "item"
+     },
+     {
+      "name": "Max voltage",
+      "value": "14",
+      "kind": "item"
+     }
+    ]
+   },
+   {
+    "name": "System config",
+    "value": null,
+    "kind": "group",
+    "children": [
+     {
+      "name": "Modes enabled",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "CW",
+        "value": "ENABLED",
+        "kind": "item"
+       },
+       {
+        "name": "Digi",
+        "value": "ENABLED",
+        "kind": "item"
+       },
+       {
+        "name": "USB",
+        "value": "ENABLED",
+        "kind": "item"
+       },
+       {
+        "name": "LSB",
+        "value": "ENABLED",
+        "kind": "item"
+       },
+       {
+        "name": "AM",
+        "value": "ENABLED",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "Experimental",
+      "value": "(not entered)",
+      "kind": "skipped",
+      "children": []
+     },
+     {
+      "name": "TCXO frequency",
+      "value": "25000000",
+      "kind": "item"
+     },
+     {
+      "name": "TCXO Cal Error",
+      "value": "0.0000",
+      "kind": "item"
+     },
+     {
+      "name": "Band limits",
+      "value": "ITU Region 2",
+      "kind": "item"
+     },
+     {
+      "name": "RX outside band",
+      "value": "ON",
+      "kind": "item"
+     },
+     {
+      "name": "CAT config",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "Timeout",
+        "value": "ENABLED",
+        "kind": "item"
+       },
+       {
+        "name": "Timeout (s)",
+        "value": "120",
+        "kind": "item"
+       },
+       {
+        "name": "RU and RD",
+        "value": "Absolute",
+        "kind": "item"
+       },
+       {
+        "name": "KY TS480",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "MM Effect",
+        "value": "On demand",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "IQ Mode",
+      "value": "DISABLED",
+      "kind": "item"
+     },
+     {
+      "name": "Set time",
+      "value": "0029",
+      "kind": "item"
+     },
+     {
+      "name": "Real time clock",
+      "value": "Software",
+      "kind": "item"
+     },
+     {
+      "name": "GPS & Ser. ports",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "GPS source",
+        "value": "Paddle port",
+        "kind": "item"
+       },
+       {
+        "name": "Stream GPS NMEA",
+        "value": "None",
+        "kind": "item"
+       },
+       {
+        "name": "USB serial ports",
+        "value": "1",
+        "kind": "item"
+       },
+       {
+        "name": "Serial 1 on AUX",
+        "value": "DISABLED",
+        "kind": "item"
+       },
+       {
+        "name": "Serial 1 baud",
+        "value": "75",
+        "kind": "item"
+       },
+       {
+        "name": "Serial 6 on PTT",
+        "value": "DISABLED",
+        "kind": "item"
+       },
+       {
+        "name": "Serial 6 baud",
+        "value": "75",
+        "kind": "item"
+       },
+       {
+        "name": "USB TX > QLG3 RX",
+        "value": "NO",
+        "kind": "item"
+       }
+      ]
+     },
+     {
+      "name": "Advanced config!",
+      "value": "(not entered)",
+      "kind": "skipped",
+      "children": []
+     },
+     {
+      "name": "Accessibility",
+      "value": null,
+      "kind": "submenu",
+      "children": [
+       {
+        "name": "Simple terminal",
+        "value": "NO",
+        "kind": "item"
+       },
+       {
+        "name": "Tab number menus",
+        "value": "NO",
+        "kind": "item"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Band config.",
+    "value": null,
+    "kind": "group",
+    "children": [
+     {
+      "name": "Band name (m)",
+      "value": "160      80       60       40       30       20",
+      "kind": "item"
+     },
+     {
+      "name": "RF gain (dB)",
+      "value": "54       54       54       54       54       54",
+      "kind": "item"
+     },
+     {
+      "name": "Frequency min.",
+      "value": "1700000  3200000  4000000  6000000  7500000  10500000",
+      "kind": "item"
+     },
+     {
+      "name": "Frequency center",
+      "value": "1838100  3573000  5357000  7074000  10136000 14074000",
+      "kind": "item"
+     },
+     {
+      "name": "Frequency max.",
+      "value": "2100000  4000000  6000000  7500000  10500000 14500000",
+      "kind": "item"
+     },
+     {
+      "name": "Sweep start",
+      "value": "1500000  3200000  3200000  3200000  5000000  6500000",
+      "kind": "item"
+     },
+     {
+      "name": "Sweep step",
+      "value": "10000    20000    60000    75000    110000   150000",
+      "kind": "item"
+     },
+     {
+      "name": "BPF number (0-7)",
+      "value": "0        1        1        2        2        3",
+      "kind": "item"
+     },
+     {
+      "name": "LPF number (0-5)",
+      "value": "0        1        1        2        2        3",
+      "kind": "item"
+     },
+     {
+      "name": "PIN fwd bias mA",
+      "value": "30       30       30       30       30       30",
+      "kind": "item"
+     },
+     {
+      "name": "Transmit",
+      "value": "ENABLED  ENABLED  ENABLED  ENABLED  ENABLED  ENABLED",
+      "kind": "item"
+     },
+     {
+      "name": "TX PTT +5V",
+      "value": "DISABLED DISABLED DISABLED DISABLED DISABLED DISABLED",
+      "kind": "item"
+     },
+     {
+      "name": "TX PTT grounded",
+      "value": "DISABLED DISABLED DISABLED DISABLED DISABLED DISABLED",
+      "kind": "item"
+     },
+     {
+      "name": "RX PTT +5V",
+      "value": "DISABLED DISABLED DISABLED DISABLED DISABLED DISABLED",
+      "kind": "item"
+     },
+     {
+      "name": "RX PTT grounded",
+      "value": "DISABLED DISABLED DISABLED DISABLED DISABLED DISABLED",
+      "kind": "item"
+     }
+    ]
+   },
+   {
+    "name": "Factory reset",
+    "value": "(not entered)",
+    "kind": "skipped",
+    "children": []
+   }
+  ]
+ }
+}
