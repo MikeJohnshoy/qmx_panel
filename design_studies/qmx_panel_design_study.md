@@ -173,9 +173,9 @@ question 8 waits for the audio pass-through (step 7).
    with I on the left channel and Q on the right. In CW mode a carrier on the
    dial appeared at +12.7 kHz, so the marker is offset by the 700 Hz CW offset.
    Re-measure on another band and mode before relying on it.
-5. Does `TB;` still return decoded CW in I/Q mode? **Inconsistent:** text in one
-   run, nothing in three others. Cause unknown; compare again on a steady CW
-   signal.
+5. Does `TB;` still return decoded CW in I/Q mode? **Open.** One run decoded
+   text; three returned nothing, but the antenna was sometimes a dummy load. Rerun
+   with the antenna connected: `py tools\qmx_bench.py` (no `--tx`).
 6. In I/Q mode, do the QMX headphones still carry normal audio and sidetone?
    **Answered:** normal audio, yes. Sidetone was heard clearly when keying into
    a dummy load. An earlier run heard none (how the paddle was keyed was not recorded).
