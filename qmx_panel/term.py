@@ -121,23 +121,35 @@ class TermSession:
         line = self.screen.buffer[y]
         return any(line[x].reverse and line[x].data.strip() for x in range(self.cols))
 
-    @staticmethod
-    def _border(text):
-        return bool(re.search(r"\+-|-\+", text))
+    def _title_rows(self):
+        """Rows holding a box title: reverse text right after '+---' and
+        before more dashes. A selected value that happens to sit next to
+        a border fragment of a box underneath is not a title."""
+        rows = []
+        for y in range(self.rows):
+            xs = [x for x in range(self.cols)
+                  if self.screen.buffer[y][x].reverse
+                  and self.screen.buffer[y][x].data.strip()]
+            if not xs:
+                continue
+            line = self.screen.display[y]
+            if line[max(0, xs[0] - 4):xs[0]] == "+---" and line[xs[-1] + 1:xs[-1] + 2] == "-":
+                rows.append(y)
+        return rows
 
     def box_count(self):
         """Open boxes: reverse-video titles in border rows."""
         with self.lock:
-            ls = self.lines()
-            return sum(1 for y in range(self.rows)
-                       if self._rev_row(y) and self._border(ls[y]))
+            return len(self._title_rows())
 
     def selected(self):
-        """(row, text) of the selected menu item, or None."""
+        """(row, text) of the selected menu item, or None. A row with a value
+        shows the selection on the value."""
         with self.lock:
+            titles = set(self._title_rows())
             ls = self.lines()
             for y in range(self.rows):
-                if self._rev_row(y) and not self._border(ls[y]):
+                if y not in titles and self._rev_row(y):
                     return y, clean_row(ls[y])
         return None
 
@@ -148,9 +160,7 @@ class TermSession:
         borders of the boxes around it are not mistaken for text. None if no
         box is drawn."""
         with self.lock:
-            ls = self.lines()
-            titles = [y for y in range(self.rows)
-                      if self._rev_row(y) and self._border(ls[y])]
+            titles = self._title_rows()
             if not titles:
                 return None
             top, buf = titles[-1], self.screen.buffer
