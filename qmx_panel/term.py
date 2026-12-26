@@ -124,7 +124,7 @@ class TermSession:
 
     def _title_rows(self):
         """Rows holding a box title: reverse text right after '+---' and
-        before more dashes. A selected value that happens to sit next to
+        before a dash or the corner. A selected value that happens to sit next to
         a border fragment of a box underneath is not a title."""
         rows = []
         for y in range(self.rows):
@@ -134,7 +134,7 @@ class TermSession:
             if not xs:
                 continue
             line = self.screen.display[y]
-            if line[max(0, xs[0] - 4):xs[0]] == "+---" and line[xs[-1] + 1:xs[-1] + 2] == "-":
+            if line[max(0, xs[0] - 4):xs[0]] == "+---" and line[xs[-1] + 1:xs[-1] + 2] in ("-", "+"):
                 rows.append(y)
         return rows
 
