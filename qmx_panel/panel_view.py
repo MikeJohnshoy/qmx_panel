@@ -1,0 +1,191 @@
+"""The Panel tab: frequency, band, mode, transmit state and meters, driven by a
+RadioLink."""
+import time
+import tkinter as tk
+from tkinter import ttk
+
+from . import theme
+from .bands import BANDS, band_ft8, band_of, format_frequency, parse_frequency
+from .link import MODES
+
+STEPS = (10, 100, 500, 1000, 10000)          # Hz per tuning click
+POLL_MS = 150
+NOTE_SECONDS = 6
+
+
+class PanelView(ttk.Frame):
+    def __init__(self, master, link, **kw):
+        super().__init__(master, **kw)
+        self.link = link
+        self.step = tk.IntVar(value=100)
+        self.allow_tx = tk.BooleanVar(value=False)
+        self.goto_var = tk.StringVar()
+        self.msg_var = tk.StringVar()
+        self.note_until = 0.0
+        self.last_in_band = {}               # band name -> last frequency used there
+        self.freq = None                     # the radio's frequency as last read
+        self.target = None                   # a requested frequency the radio has not shown yet
+        mono = theme.pick_family(theme.MONO_FAMILIES, "TkFixedFont")
+
+        top = ttk.Frame(self)
+        top.pack(fill="x", padx=12, pady=(12, 4))
+        self.freq_lbl = tk.Label(top, text="-.---.---", font=(mono, 54, "bold"),
+                                 bg=theme.INSET, fg=theme.TRACE, padx=18, pady=6)
+        self.freq_lbl.pack(side="left")
+        side = ttk.Frame(top)
+        side.pack(side="left", padx=14, anchor="n")
+        self.band_lbl = ttk.Label(side, text="", font=(mono, 20, "bold"))
+        self.band_lbl.pack(anchor="w")
+        self.state_lbl = tk.Label(side, text="", font=(mono, 18, "bold"), width=6,
+                                  bg=theme.GROUND, fg=theme.MUTED)
+        self.state_lbl.pack(anchor="w", pady=(6, 0))
+        self.freq_lbl.bind("<MouseWheel>", lambda e: self.nudge(1 if e.delta > 0 else -1))
+        self.freq_lbl.bind("<Button-4>", lambda e: self.nudge(1))
+        self.freq_lbl.bind("<Button-5>", lambda e: self.nudge(-1))
+
+        tune = ttk.Frame(self)
+        tune.pack(fill="x", padx=12, pady=4)
+        ttk.Label(tune, text="Tune").pack(side="left")
+        ttk.Button(tune, text="-", width=3, command=lambda: self.nudge(-1)).pack(side="left", padx=(8, 2))
+        ttk.Button(tune, text="+", width=3, command=lambda: self.nudge(1)).pack(side="left", padx=2)
+        ttk.Label(tune, text="step", style="Muted.TLabel").pack(side="left", padx=(12, 4))
+        self.step_btns = {}
+        for st in STEPS:
+            b = ttk.Button(tune, text=f"{st} Hz" if st < 1000 else f"{st // 1000} kHz",
+                           command=lambda s=st: self.set_step(s))
+            b.pack(side="left", padx=2)
+            self.step_btns[st] = b
+        ttk.Label(tune, text="Go to", style="Muted.TLabel").pack(side="left", padx=(18, 4))
+        e = ttk.Entry(tune, textvariable=self.goto_var, width=12)
+        e.pack(side="left")
+        e.bind("<Return>", lambda _e: self.go_to())
+        ttk.Button(tune, text="Set", command=self.go_to).pack(side="left", padx=4)
+        ttk.Label(tune, text="kHz or MHz", style="Muted.TLabel").pack(side="left")
+
+        bands = ttk.Frame(self)
+        bands.pack(fill="x", padx=12, pady=4)
+        ttk.Label(bands, text="Band").pack(side="left")
+        ttk.Button(bands, text="Down", command=lambda: self.link.send("BD;")).pack(side="left", padx=(8, 2))
+        ttk.Button(bands, text="Up", command=lambda: self.link.send("BU;")).pack(side="left", padx=2)
+        self.band_btns = {}
+        for name, *_ in BANDS:
+            b = ttk.Button(bands, text=name, width=4, command=lambda n=name: self.jump(n))
+            b.pack(side="left", padx=2)
+            self.band_btns[name] = b
+        ttk.Label(self, text="A band button returns to the last frequency used on that band, "
+                  "or to its FT8 frequency.", style="Muted.TLabel").pack(anchor="w", padx=12)
+
+        modes = ttk.Frame(self)
+        modes.pack(fill="x", padx=12, pady=8)
+        ttk.Label(modes, text="Mode").pack(side="left")
+        self.mode_btns = {}
+        for code, name in MODES.items():
+            b = ttk.Button(modes, text=name, width=6, command=lambda c=code: self.link.set_mode(c))
+            b.pack(side="left", padx=2)
+            self.mode_btns[code] = b
+
+        meters = ttk.Frame(self)
+        meters.pack(fill="x", padx=12, pady=8)
+        self.sm_lbl = ttk.Label(meters, text="S-meter: -", font=(mono, 13))
+        self.sm_lbl.pack(anchor="w")
+        self.tx_lbl = ttk.Label(meters, text="", font=(mono, 13))
+        self.tx_lbl.pack(anchor="w", pady=(4, 0))
+
+        ptt = ttk.Frame(self)
+        ptt.pack(fill="x", padx=12, pady=8)
+        ttk.Checkbutton(ptt, text="Allow transmit", variable=self.allow_tx,
+                        command=self._allow_changed).pack(side="left")
+        self.ptt_btn = ttk.Button(ptt, text="TX", width=8, command=self.toggle_tx)
+        self.ptt_btn.pack(side="left", padx=10)
+        self.ptt_btn.state(["disabled"])
+        ttk.Label(ptt, text="Keys the transmitter. Use a dummy load for tests.",
+                  style="Muted.TLabel").pack(side="left")
+
+        ttk.Label(self, textvariable=self.msg_var, style="Muted.TLabel").pack(anchor="w", padx=12, pady=8)
+        self._mark_step()
+        self.after(POLL_MS, self.refresh)
+
+    # ---- actions
+    def note(self, text):
+        self.msg_var.set(text)
+        self.note_until = time.monotonic() + NOTE_SECONDS
+
+    def set_step(self, hz):
+        self.step.set(hz)
+        self._mark_step()
+
+    def _mark_step(self):
+        for st, b in self.step_btns.items():
+            b.state(["pressed"] if st == self.step.get() else ["!pressed"])
+
+    def nudge(self, direction):
+        base = self.target if self.target is not None else self.freq
+        if base is None:
+            return
+        self._tune(base + direction * self.step.get())
+
+    def _tune(self, hz):
+        try:
+            self.link.set_frequency(hz)
+        except ValueError as e:
+            self.note(str(e))
+            return
+        self.target = hz
+        self.freq_lbl.config(text=format_frequency(hz))
+
+    def go_to(self):
+        try:
+            hz = parse_frequency(self.goto_var.get())
+        except ValueError as e:
+            self.note(f"Not a frequency: {e}")
+            return
+        self.goto_var.set("")
+        self._tune(hz)
+
+    def jump(self, band):
+        self._tune(self.last_in_band.get(band) or band_ft8(band))
+
+    def _allow_changed(self):
+        on = self.allow_tx.get()
+        self.ptt_btn.state(["!disabled"] if on else ["disabled"])
+        if not on and self.link.status().tx:
+            self.link.set_tx(False)
+
+    def toggle_tx(self):
+        if not self.allow_tx.get():
+            return
+        self.link.set_tx(not bool(self.link.status().tx))
+
+    # ---- display
+    def refresh(self):
+        st = self.link.status()
+        band = band_of(st.freq) if st.freq else None
+        if st.freq is not None:
+            self.freq = st.freq
+            if self.target == st.freq:
+                self.target = None
+            if self.target is None:
+                self.freq_lbl.config(text=format_frequency(st.freq))
+            self.band_lbl.config(text=f"{band} m" if band else "")
+            if band:
+                self.last_in_band[band] = st.freq
+        else:
+            self.freq_lbl.config(text="-.---.---")
+            self.band_lbl.config(text="")
+        for code, b in self.mode_btns.items():
+            b.state(["pressed"] if code == st.mode else ["!pressed"])
+        for name, b in self.band_btns.items():
+            b.state(["pressed"] if name == band else ["!pressed"])
+        self.state_lbl.config(text="TX" if st.tx else "RX" if st.tx is not None else "",
+                              fg=theme.TX_RED if st.tx else theme.RIT_GREEN)
+        self.ptt_btn.config(text="Unkey" if st.tx else "TX")
+        self.sm_lbl.config(text=f"S-meter (the radio's SM reply): {st.sm_raw.rstrip(';') or '-'}")
+        if st.tx:
+            p = "-" if st.power_w is None else f"{st.power_w:.1f} W"
+            r = "-" if st.swr is None else f"{st.swr:.2f}"
+            self.tx_lbl.config(text=f"Power {p}   SWR {r}", foreground=theme.TX_RED)
+        else:
+            self.tx_lbl.config(text="", foreground=theme.TEXT)
+        if time.monotonic() >= self.note_until:
+            self.msg_var.set(st.message)
+        self.after(POLL_MS, self.refresh)

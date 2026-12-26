@@ -54,7 +54,8 @@ class Cat:
         self.send(cmd)
         buf, end = "", time.monotonic() + timeout
         while time.monotonic() < end:
-            buf += self.ser.read(64).decode("ascii", "replace")
+            n = getattr(self.ser, "in_waiting", 0) or 1      # return as soon as a byte arrives
+            buf += self.ser.read(n).decode("ascii", "replace")
             while ";" in buf:
                 reply, buf = buf.split(";", 1)
                 if reply.startswith(prefix):

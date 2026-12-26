@@ -1,0 +1,198 @@
+"""The live CAT link: one thread owns the serial port, sends the few commands
+the panel is allowed to send, and polls the radio for what the display shows.
+
+The port is held only while the link runs. A terminal session needs the port
+to itself, so the window stops the link before using it."""
+import re
+import threading
+import time
+from dataclasses import dataclass, replace
+from typing import Optional
+
+import serial
+
+from .radio import Cat
+from .bands import MAX_HZ, MIN_HZ
+
+# The only commands the panel sends. No CR or LF is ever sent (a CR switches
+# the port into terminal mode). MD 4, 8 and 9 are not offered: 8 starts SWR tune,
+# which transmits.
+MODES = {1: "LSB", 2: "USB", 3: "CW", 5: "AM", 6: "DIGI", 7: "CWR"}
+ALLOWED = re.compile(r"(FA\d{11}|MD[123567]|BU|BD|TX|RX);")      # used with fullmatch
+
+_FA = re.compile(r"^FA(\d{11});$")
+_MD = re.compile(r"^MD(\d);$")
+_TQ = re.compile(r"^TQ([01]);$")
+_SM = re.compile(r"^SM(-?\d+);$")
+_PC = re.compile(r"^PC(\d+);$")
+_SW = re.compile(r"^SW(\d+);$")
+
+MISSES_BEFORE_RECONNECT = 5
+
+
+@dataclass
+class Status:
+    connected: bool = False
+    message: str = "starting"
+    freq: Optional[int] = None
+    mode: Optional[int] = None
+    tx: Optional[bool] = None
+    sm: Optional[int] = None            # the radio's SM reply, as a number
+    sm_raw: str = ""                    # the reply as received
+    power_w: Optional[float] = None     # only while transmitting
+    swr: Optional[float] = None
+    stamp: float = 0.0
+
+
+def _num(rx, reply, scale=1.0):
+    m = rx.match(reply or "")
+    return int(m.group(1)) / scale if m else None
+
+
+class RadioLink:
+    def __init__(self, port_fn, factory=serial.Serial, interval=0.15):
+        self.port_fn, self.factory, self.interval = port_fn, factory, interval
+        self._lock = threading.Lock()
+        self._status = Status()
+        self._queue = []
+        self._pending_fa = None
+        self._stop = threading.Event()
+        self._thread = None
+
+    # ---- for the window
+    @property
+    def running(self):
+        return bool(self._thread and self._thread.is_alive())
+
+    def status(self):
+        with self._lock:
+            return replace(self._status)
+
+    def start(self):
+        if self.running:
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        """Stop polling, unkey the radio if it is transmitting, release the port."""
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=5)
+        self._thread = None
+        with self._lock:
+            self._status = Status(message="stopped")
+
+    def send(self, cmd):
+        if not ALLOWED.fullmatch(cmd):
+            raise ValueError(f"the panel does not send {cmd!r}")
+        with self._lock:
+            self._queue.append(cmd)
+
+    def set_frequency(self, hz):
+        """Latest request wins: a fast tuning wheel does not build a queue."""
+        hz = int(hz)
+        if not MIN_HZ <= hz <= MAX_HZ:
+            raise ValueError(f"{hz} Hz is outside the range the panel tunes")
+        with self._lock:
+            self._pending_fa = hz
+
+    def set_mode(self, code):
+        if code not in MODES:
+            raise ValueError(f"mode {code} is not offered")
+        self.send(f"MD{code};")
+
+    def set_tx(self, on):
+        self.send("TX;" if on else "RX;")
+
+    # ---- the thread
+    def _set_status(self, **kw):
+        with self._lock:
+            for k, v in kw.items():
+                setattr(self._status, k, v)
+            self._status.stamp = time.monotonic()
+
+    def _run(self):
+        cat = None
+        try:
+            while not self._stop.is_set():
+                if cat is None:
+                    cat = self._connect()
+                    if cat is None:
+                        self._stop.wait(1.0)
+                    continue
+                try:
+                    self._service(cat)
+                except (serial.SerialException, OSError) as e:
+                    self._set_status(connected=False, message=f"lost the radio: {e}")
+                    self._close(cat, unkey=False)
+                    cat = None
+                    self._stop.wait(1.0)
+                    continue
+                self._stop.wait(self.interval)
+        finally:
+            if cat:
+                self._close(cat, unkey=True)
+
+    def _connect(self):
+        port = self.port_fn()
+        if not port:
+            self._set_status(connected=False, message="no QMX serial port found")
+            return None
+        try:
+            cat = Cat.open(port, self.factory)
+        except (serial.SerialException, OSError) as e:
+            self._set_status(connected=False, message=f"cannot open {port}: {e}")
+            return None
+        if not cat.alive():
+            cat.close()
+            self._set_status(connected=False, message=f"{port} does not answer CAT "
+                             "(is the terminal open, or another program using it?)")
+            return None
+        self._set_status(connected=True, message=f"connected on {port}")
+        return cat
+
+    def _close(self, cat, unkey):
+        try:
+            if unkey and self.status().tx:
+                cat.send("RX;")
+                time.sleep(0.1)
+        except (serial.SerialException, OSError):
+            pass
+        try:
+            cat.close()
+        except (serial.SerialException, OSError):
+            pass
+
+    def _service(self, cat):
+        with self._lock:
+            queue, self._queue = self._queue, []
+            fa, self._pending_fa = self._pending_fa, None
+        for cmd in queue:
+            cat.send(cmd)
+            time.sleep(0.03)
+        if fa is not None:
+            cat.send(f"FA{fa:011d};")
+            time.sleep(0.03)
+        misses = 0
+        freq = _num(_FA, cat.query("FA;", 0.3))
+        misses += freq is None
+        mode = _num(_MD, cat.query("MD;", 0.3))
+        tq = _num(_TQ, cat.query("TQ;", 0.3))
+        sm_raw = cat.query("SM;", 0.3) or ""
+        power = swr = None
+        if tq == 1:
+            power = _num(_PC, cat.query("PC;", 0.3), 10)
+            swr = _num(_SW, cat.query("SW;", 0.3), 100)
+        if misses:
+            self._misses = getattr(self, "_misses", 0) + 1
+            if self._misses >= MISSES_BEFORE_RECONNECT:
+                self._misses = 0
+                raise OSError("no reply to FA;")
+            return
+        self._misses = 0
+        self._set_status(freq=int(freq), mode=None if mode is None else int(mode),
+                         tx=None if tq is None else bool(tq), sm=_num(_SM, sm_raw),
+                         sm_raw=sm_raw, power_w=power, swr=swr, connected=True,
+                         message="connected")

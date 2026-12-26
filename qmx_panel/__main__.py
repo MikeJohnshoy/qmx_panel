@@ -1,7 +1,9 @@
 """python -m qmx_panel [--port COMn] [--cache FILE]
 
-Settings window with two tabs: Terminal (the QMX's own terminal applications)
-and Radio (the menus as an outline; double-click a value to set it)."""
+Three tabs: Panel (frequency, band, mode, transmit state), Terminal (the QMX's
+own terminal applications) and Radio (the menus as an outline; double-click a
+value to set it). Only one tab uses the serial port at a time: the Panel's CAT
+link runs while its tab is shown and is stopped when another tab is chosen."""
 import argparse
 import tkinter as tk
 from pathlib import Path
@@ -9,7 +11,9 @@ from tkinter import ttk
 
 from . import theme
 from .menu_model import load_tree, save_tree
+from .link import RadioLink
 from .menu_reader import edit_menu, read_menu
+from .panel_view import PanelView
 from .radio import qmx_ports
 from .settings_view import RadioMenuView
 from .terminal_view import TerminalView
@@ -27,11 +31,15 @@ def main():
         return args.port or (qmx_ports() or [None])[0]
 
     win = tk.Tk()
-    win.title("QMX panel: settings")
+    win.title("QMX panel")
     win.configure(bg=theme.GROUND)
     theme.setup_style(win)
     nb = ttk.Notebook(win)
     nb.pack(fill="both", expand=True)
+
+    link = RadioLink(port)
+    panel = PanelView(nb, link)
+    nb.add(panel, text="Panel")
 
     term = TerminalView(nb, port)
     nb.add(term, text="Terminal")
@@ -71,14 +79,20 @@ def main():
         view.load(root, fw, "(saved from the last read)")
 
     def tab_changed(_e):
+        if nb.select() == str(panel):
+            link.start()
+        else:
+            link.stop()
         if nb.select() != str(term):
             term.close("Left the Terminal tab.")
     nb.bind("<<NotebookTabChanged>>", tab_changed)
 
     def on_close():
+        link.stop()
         term.close("Window closed.")
         win.destroy()
     win.protocol("WM_DELETE_WINDOW", on_close)
+    win.after(200, lambda: tab_changed(None))
     win.mainloop()
 
 
