@@ -21,9 +21,12 @@ radio. There is no audio, TCI or panadapter yet.
   radio's own band step; a band button returns to the last frequency used on that
   band, or to its FT8 frequency.
 - Mode buttons: LSB, USB, CW, AM, DIGI, CWR.
+- Keyer speed: - and + buttons change it one WPM at a time (`KS`; 5 to 60 WPM, the
+  panel's own limit). The radio's receive filter width (`FW`) is shown beside it,
+  read only. The CW passband is changed in the Terminal tab.
 - "Allow transmit" must be ticked before the TX button works. Leaving the tab,
   closing the window or unticking it sends RX.
-- The panel sends only `FA`, `MD`, `BU`, `BD`, `TX` and `RX` commands.
+- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX` and `RX` commands.
 - The Panel tab holds the serial port only while it is shown. Choosing the
   Terminal or Radio tab releases the port so they can use it.
 
