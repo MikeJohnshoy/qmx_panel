@@ -68,6 +68,17 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(f.path, [])
         self.assertTrue(sess.at_main_menu())
 
+    def test_warning_and_experimental_rows_are_listed_but_never_entered(self):
+        f = Fake()
+        sess = TermSession(f, **FAST)
+        sess.enter()
+        root = crawl(sess)
+        sysc = next(n for n in root.children if n.name == "System config")
+        skipped = {c.name for c in sysc.children if c.kind == "skipped"}
+        self.assertEqual(skipped, {"Advanced config!", "Experimental"})
+        for path in f.entered:
+            self.assertFalse(any("Advanced" in n or "Danger" in n or "Experimental" in n for n in path))
+
     def test_rows_with_an_empty_value_are_items_not_sub_menus(self):
         f = Fake()
         sess = TermSession(f, **FAST)
