@@ -1,0 +1,149 @@
+import sys
+import time
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from fake_qmx import FakeQMX
+from qmx_panel.bands import band_ft8, band_of, format_frequency, parse_frequency
+from qmx_panel.link import ALLOWED, RadioLink
+
+
+class Fake(FakeQMX):
+    def __call__(self):
+        return self
+    port = baudrate = timeout = write_timeout = dtr = rts = None
+
+
+def wait_for(cond, seconds=3.0):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def started(f, **kw):
+    link = RadioLink(lambda: "COM9", factory=f, interval=0.01, **kw)
+    link.start()
+    return link
+
+
+class BandTests(unittest.TestCase):
+    def test_parse_frequency(self):
+        self.assertEqual(parse_frequency("7034.7"), 7_034_700)
+        self.assertEqual(parse_frequency("7.0347"), 7_034_700)
+        self.assertEqual(parse_frequency("7.034.700"), 7_034_700)
+        self.assertEqual(parse_frequency("7,034,700"), 7_034_700)
+        self.assertEqual(parse_frequency("14074 kHz"), 14_074_000)
+        self.assertEqual(parse_frequency("14.074 MHz"), 14_074_000)
+        self.assertEqual(parse_frequency("7034700 Hz"), 7_034_700)
+
+    def test_parse_frequency_refuses_nonsense_and_out_of_range(self):
+        for bad in ("", "abc", "0.5", "150", "99999999999"):
+            with self.assertRaises(ValueError, msg=bad):
+                parse_frequency(bad)
+
+    def test_format_and_band(self):
+        self.assertEqual(format_frequency(7_034_700), "7.034.700")
+        self.assertEqual(format_frequency(14_074_000), "14.074.000")
+        self.assertEqual(band_of(7_034_700), "40")
+        self.assertEqual(band_of(14_074_000), "20")
+        self.assertIsNone(band_of(10_000_000))
+        self.assertEqual(band_ft8("30"), 10_136_000)
+
+
+class LinkTests(unittest.TestCase):
+    def test_status_follows_the_radio(self):
+        f = Fake()
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().freq == 7_041_910))
+            st = link.status()
+            self.assertEqual((st.mode, st.tx, st.connected), (3, False, True))
+            self.assertEqual(st.sm, 123)
+            self.assertIsNone(st.power_w)
+        finally:
+            link.stop()
+
+    def test_frequency_mode_and_band_commands(self):
+        f = Fake()
+        link = started(f)
+        try:
+            link.set_frequency(14_074_000)
+            link.set_mode(6)
+            self.assertTrue(wait_for(lambda: link.status().freq == 14_074_000
+                                     and link.status().mode == 6))
+            self.assertIn("FA00014074000", f.cat_log)
+            link.send("BU;")
+            self.assertTrue(wait_for(lambda: link.status().freq == 15_074_000))
+        finally:
+            link.stop()
+
+    def test_only_the_latest_frequency_request_is_sent(self):
+        f = Fake()
+        link = RadioLink(lambda: "COM9", factory=f, interval=0.01)
+        for hz in (7_040_000, 7_041_000, 7_042_000):
+            link.set_frequency(hz)
+        link.start()
+        try:
+            self.assertTrue(wait_for(lambda: link.status().freq == 7_042_000))
+            self.assertEqual([c for c in f.cat_log if c.startswith("FA") and len(c) == 13],
+                             ["FA00007042000"])
+        finally:
+            link.stop()
+
+    def test_transmit_shows_power_and_swr_and_stop_unkeys(self):
+        f = Fake()
+        link = started(f)
+        try:
+            link.set_tx(True)
+            self.assertTrue(wait_for(lambda: link.status().tx is True
+                                     and link.status().power_w == 5.6))
+            self.assertEqual(link.status().swr, 1.11)
+        finally:
+            link.stop()
+        self.assertEqual(f.state["TQ"], "0")                 # stop() unkeyed the radio
+
+    def test_only_listed_commands_can_be_sent(self):
+        link = RadioLink(lambda: "COM9", factory=Fake())
+        for bad in ("Q9 1;", "TA1500;", "MD8;", "MD9;", "MD4;", "FA7030000;", "ID;",
+                    "FA00007030000;\r", "FA00007030000;\n", "TX", "KY CQ;", "RX;;"):
+            with self.assertRaises(ValueError, msg=bad):
+                link.send(bad)
+        for ok in ("FA00007030000;", "MD3;", "BU;", "BD;", "TX;", "RX;"):
+            self.assertTrue(ALLOWED.fullmatch(ok), ok)
+        with self.assertRaises(ValueError):
+            link.set_mode(8)
+        with self.assertRaises(ValueError):
+            link.set_frequency(500)
+
+    def test_no_port_is_reported_and_the_link_keeps_trying(self):
+        link = RadioLink(lambda: None, factory=Fake(), interval=0.01)
+        link.start()
+        try:
+            self.assertTrue(wait_for(lambda: "no QMX serial port" in link.status().message))
+            self.assertFalse(link.status().connected)
+        finally:
+            link.stop()
+
+    def test_nothing_with_cr_or_lf_reaches_the_radio(self):
+        f = Fake()
+        link = started(f)
+        try:
+            link.set_frequency(7_030_000)
+            link.set_mode(3)
+            link.set_tx(True)
+            link.set_tx(False)
+            self.assertTrue(wait_for(lambda: link.status().freq == 7_030_000))
+        finally:
+            link.stop()
+        self.assertNotIn(b"\r", b"".join(f.keys))
+        self.assertTrue(f.cat_log)
+
+
+if __name__ == "__main__":
+    unittest.main()

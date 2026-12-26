@@ -86,7 +86,7 @@ class EditTests(unittest.TestCase):
     def test_radio_state_is_restored(self):
         f = Fake()
         run(f, ["CW"], "CW center", "600")
-        self.assertEqual(f.state, {"FA": "00007041910", "MD": "3", "Q9": "1"})
+        self.assertEqual({k: f.state[k] for k in ("FA", "MD", "Q9")}, {"FA": "00007041910", "MD": "3", "Q9": "1"})
 
     def test_protected_rows_are_refused_before_the_port_is_opened(self):
         opened = []

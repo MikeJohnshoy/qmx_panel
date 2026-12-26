@@ -105,7 +105,7 @@ class MenuTests(unittest.TestCase):
         fw, root, ok = read_menu("COM9", factory=f, **FAST)
         self.assertTrue(ok)
         self.assertFalse(f.term)
-        self.assertEqual(f.state, {"FA": "00007041910", "MD": "3", "Q9": "1"})
+        self.assertEqual({k: f.state[k] for k in ("FA", "MD", "Q9")}, {"FA": "00007041910", "MD": "3", "Q9": "1"})
         self.assertEqual(fw, "1_04_010")
         self.assertTrue(root.children)
 
