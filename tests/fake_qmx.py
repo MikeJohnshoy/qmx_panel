@@ -17,6 +17,7 @@ TX_WORDS = ("sweep", "pa mod", "adc", "calibration")
 
 class FakeQMX:
     def __init__(self, firmware="1_04_004"):
+        self.pend = b""
         self.state = {"FA": "00007041910", "MD": "3", "Q9": "1"}
         self.tree = json.loads(DATA.read_text())["root"]
         self.fw = firmware
@@ -49,11 +50,15 @@ class FakeQMX:
             self.keys.append(data)
             self._draw()
             return
-        if data in (QUIT, UP):         # ignored in CAT mode, nothing drawn
+        if data in (QUIT, UP):         # nothing drawn; the bytes stay in the CAT parser
+            self.pend += data
             return
-        c = data.decode()
+        c = (self.pend + data).decode("latin-1")
         assert c.endswith(";"), c
+        self.pend = b""
         c = c[:-1]
+        if not c.isprintable():        # junk before the command: no reply
+            return
         r = None
         if c == "ID": r = "ID020"
         elif c in self.state: r = c + self.state[c]
