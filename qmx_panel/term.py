@@ -53,6 +53,7 @@ class Level:
     rows: list
     sel: Optional[int]
     complete: bool
+    editable: bool = False      # the selected row is a value (the radio shows its cursor)
 
     def selected(self):
         return self.rows[self.sel] if self.sel is not None else None
@@ -171,7 +172,7 @@ class TermSession:
             if left < 0 or right < 0:
                 return None
             title = self.screen.display[top][xs[0]:xs[-1] + 1].strip()
-            rows, sel, complete = [], None, False
+            rows, ys, sel, complete = [], [], None, False
             for y in range(top + 1, self.rows):
                 line = self.screen.display[y]
                 if re.fullmatch(r"\+-+\+", line[left:right + 1]):
@@ -184,7 +185,12 @@ class TermSession:
                        for x in range(left + 1, right)):
                     sel = len(rows)
                 rows.append(split_item(inner))
-            return Level(title, rows, sel, complete)
+                ys.append(y)
+            cursor = self.screen.cursor
+            editable = not cursor.hidden
+            if sel is None and editable and cursor.y in ys:
+                sel = ys.index(cursor.y)         # selected value is empty: only the cursor marks it
+            return Level(title, rows, sel, complete, editable and sel is not None)
 
     def find_row(self, text):
         text = text.lower()

@@ -83,10 +83,12 @@ def read_items(sess):
         lv = sess.level()
         if lv is None or lv.sel is None:
             raise TermError("lost the selected row while reading a list")
-        row = lv.selected()
-        if items and row[0] == items[0][0]:
+        name, value = lv.selected()
+        if items and name == items[0][0]:
             break
-        items.append(row)
+        if value is None and lv.editable:
+            value = ""                       # an empty value, which shows no text
+        items.append((name, value))
         sess.key(DOWN)
     else:
         raise TermError("list did not wrap after %d rows" % MAX_LIST)
