@@ -5,6 +5,7 @@ values sit in a column to the right; every key repaints the whole screen. One
 Ctrl-Q leaves one level, nothing is drawn for Ctrl-Q at the main menu, the
 selection of every list is remembered, and Up and Down wrap."""
 import json
+import re
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent / "data" / "fake_menu_1_04_010.json"
@@ -12,6 +13,9 @@ MAIN = ["Configuration", "Hardware tests", "PC and CAT", "System", "Exit termina
 HW = ["Audio filter sweep", "RF filter sweep", "Image sweep", "SWR measurement",
       "LPF filter sweep", "PA mod test", "Test ADC I/Q", "SSB Calibration", "Diagnostics"]
 UP, DOWN, ENTER, QUIT, BKSP = b"\x1b[A", b"\x1b[B", b"\r", b"\x11", b"\x7f"
+RIGHT, LEFT = b"\x1b[C", b"\x1b[D"
+CHOICES = (["IAMBIC A", "IAMBIC B", "Ultimatic", "Straight"], ["NO", "YES"],
+           ["OFF", "ON"], ["DISABLED", "ENABLED"])
 REV, OFF = "\x1b[7m", "\x1b[0m"
 TX_WORDS = ("sweep", "pa mod", "adc", "calibration")
 
@@ -30,7 +34,9 @@ class FakeQMX:
         self.entered = []
         self.transmitted = False
         self.edits = []
+        self.edits_made = []           # (path, row, new value) by Right/Left
         self.clip_long_lists = False   # long lists drawn without a bottom border
+        self.value_cell = None         # (row, col) of the selected value as last drawn
 
     # ---- serial API
     def open(self): pass
@@ -107,15 +113,41 @@ class FakeQMX:
                 self.path.append(name); self.entered.append(tuple(self.path))
             elif any(w in name.lower() for w in TX_WORDS):
                 self.transmitted = True
+        elif k in (RIGHT, LEFT):
+            self._step(items[i], 1 if k == RIGHT else -1)
+            return                                  # only the value is redrawn
         elif len(k) == 1 and k != BKSP:
             self.edits.append(k)
         self.sel[key] = i
         self._draw()
 
+    def _step(self, item, d):
+        """Right/Left on a selected value: a list cycles, a number moves by 50
+        (100 and over) or 1; the radio redraws only the value."""
+        name, val = item
+        if not self.value_cell or not val or self.path[:1] != ["Configuration"]:
+            return
+        new = val
+        for ch in CHOICES:
+            if val in ch:
+                new = ch[(ch.index(val) + d) % len(ch)]
+        m = re.fullmatch(r"(-?\d+)(\D*)", val)
+        if m and new == val:
+            n = int(m.group(1))
+            new = str(n + d * (50 if abs(n) >= 100 else 1)) + m.group(2)
+        node = self.tree
+        for p in self.path[1:]:
+            node = next(c for c in node["children"] if c["name"] == p)
+        next(c for c in node["children"] if c["name"] == name)["value"] = new
+        self.edits_made.append((tuple(self.path), name, new))
+        y, x = self.value_cell
+        self.out += f"\x1b[{y + 1};{x + 1}H{REV}{new.ljust(len(val))}{OFF}".encode()
+
     def _draw(self):
         rows = [[" "] * 80 for _ in range(24)]
         rev = [[False] * 80 for _ in range(24)]
         cursor = None                           # shown only on a selected value
+        self.value_cell = None
 
         def put(r, c, text, r7=False):
             for j, ch in enumerate(text):
@@ -151,6 +183,7 @@ class FakeQMX:
                     put(y, left + 23, v, chosen)
                     if chosen:
                         cursor = (y, left + 23 + len(v))
+                        self.value_cell = (y, left + 23)
         put(23, 0, f" QMX v{self.fw}   QRP Labs, 2026 ")
         out = "\x1b[2J\x1b[H\x1b[?25l"
         for r in range(24):
