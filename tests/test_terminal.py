@@ -133,3 +133,30 @@ class ControllerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RealScreenTests(unittest.TestCase):
+    """Screens captured from a QMX+ running firmware 1_04_010."""
+
+    def frames(self):
+        raw = (Path(__file__).parent / "data" / "menu_fw_1_04_010.raw").read_bytes()
+        class Quiet:
+            def read(self, n): return b""
+        sess = TermSession(Quiet())
+        for part in raw.split(b"\x1b[2J")[1:]:
+            sess._feed(b"\x1b[2J" + part)
+            yield sess
+
+    def test_selection_boxes_and_firmware(self):
+        seen = [(s.box_count(), (s.selected() or (0, ""))[1].split("  ")[0], s.firmware())
+                for s in self.frames()]
+        self.assertEqual(seen[0], (1, "Exit terminal", "1_04_010"))
+        self.assertIn((1, "Configuration", "1_04_010"), seen)
+        self.assertIn((2, "Factory reset", "1_04_010"), seen)
+        self.assertIn((3, "CW Keyer", "1_04_010"), seen)
+        self.assertEqual(max(b for b, _, _ in seen), 4)
+
+    def test_main_menu_detected(self):
+        main = [s.at_main_menu() for s in self.frames()]
+        self.assertTrue(main[0])
+        self.assertFalse(all(main))
