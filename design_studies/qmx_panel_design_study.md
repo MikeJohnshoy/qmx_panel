@@ -85,11 +85,20 @@ the digital-mode audio comes from qmx_panel's demodulator.
 | S-meter, power, SWR | `SM`, `PC`, `SW` |
 | Volume | PC volume for the speakers; `AG` for the QMX gain |
 
+The panel follows the QMX+'s way of doing things: its own names, steps and
+limits, and no controls it cannot honour. The maxibitx panel supplies the layout
+only. A setting with a CAT command is a live control. A setting that exists only
+in the menus (CW passband, CW center, keyer mode, sidetone volume) is edited
+through the terminal path, with CAT paused. A control the radio has no
+equivalent for is left out or shown read-only. Tuning steps are the radio's
+enabled VFO tune rates.
+
 Controls from rigctl_panel that probably do not carry over:
 
 - **Power:** the CAT manual lists `PC` as a reading only.
 - **CW filter width:** `FW` is listed as read-only. Filter choice may have to be
   made on the radio.
+- **SPOT, AGC speed, NR, a continuous passband slider:** the QMX+ has none.
 - **XIT:** no CAT command found. It could be imitated by moving `FA` on transmit.
 
 ## 5. TCI
@@ -143,7 +152,7 @@ built and tested before the audio and TCI questions are answered. See
 | 3 | Editing from the Radio tab: yes/no and numbers; list values built, not yet tried on the radio; text entries not built. Protected rows stay locked | Done; Sidetone volume and Keyer swap set and read back on a QMX+ |
 | 4 | Second serial port, so menus and CAT can work together | Menu open while the dial keeps tuning |
 | 5 | `tools/qmx_bench.py` tests that are still open: `--find`, transmit (section 9) | Bench questions answered |
-| 6 | CAT panel: band, frequency, mode, S-meter (built, not yet tried on the radio; RIT, volume, keyer speed and split not built; S-meter shows the raw `SM` reply until its scale is known) | The panel and the radio's display stay in step |
+| 6 | CAT panel: band, frequency, mode, tuning steps from the radio's tune rates, S-meter (frequency, mode and band work on a QMX+; the tune-rate step buttons are untried; RIT, volume, keyer speed and split not built; S-meter shows the raw `SM` reply until its scale is known) | The panel and the radio's display stay in step |
 | 7 | Audio pass-through to speakers | Receive audio is clean |
 | 8 | TCI control, then TCI audio and PTT | Log4OM follows the radio; an FT8 contact is made |
 | 9 | CW macros, typed text, decoded text | A CW contact is made from the panel |
@@ -191,6 +200,7 @@ question 8 waits for the audio pass-through (step 7).
   headphone-jack cable to the PC (2026-12-26).
 - The Radio tab is not polished further; settings work is done in the Terminal
   tab (2026-12-26).
+- The panel reflects the QMX+'s own controls (names, steps, limits); the maxibitx layout is only a frame (2026-12-26).
 - Python: proposed in section 6, assumed from here on.
 - Settings menu first (2026-12-20), single serial port at first.
 - Open: in phase 2, SSB from the PC microphone only, or also a microphone at
