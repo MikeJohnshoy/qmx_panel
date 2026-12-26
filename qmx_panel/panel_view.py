@@ -20,6 +20,8 @@ class PanelView(ttk.Frame):
         self.link = link
         self.step = tk.IntVar(value=100)
         self.allow_tx = tk.BooleanVar(value=False)
+        self.tx_ok = False                   # allow_tx as a plain value, for other threads
+        self.tci = None                      # a TciServer, set by the window
         self.goto_var = tk.StringVar()
         self.msg_var = tk.StringVar()
         self.note_until = 0.0
@@ -120,7 +122,9 @@ class PanelView(ttk.Frame):
         ttk.Label(ptt, text="Keys the transmitter. Use a dummy load for tests.",
                   style="Muted.TLabel").pack(side="left")
 
-        ttk.Label(self, textvariable=self.msg_var, style="Muted.TLabel").pack(anchor="w", padx=12, pady=8)
+        ttk.Label(self, textvariable=self.msg_var, style="Muted.TLabel").pack(anchor="w", padx=12, pady=(8, 0))
+        self.tci_var = tk.StringVar()
+        ttk.Label(self, textvariable=self.tci_var, style="Muted.TLabel").pack(anchor="w", padx=12, pady=(2, 8))
         self._mark_step()
         self.after(POLL_MS, self.refresh)
 
@@ -201,6 +205,7 @@ class PanelView(ttk.Frame):
 
     def _allow_changed(self):
         on = self.allow_tx.get()
+        self.tx_ok = on
         self.ptt_btn.state(["!disabled"] if on else ["disabled"])
         if not on and self.link.status().tx:
             self.link.set_tx(False)
@@ -243,6 +248,8 @@ class PanelView(ttk.Frame):
             self.tx_lbl.config(text=f"Power {p}   SWR {r}", foreground=theme.TX_RED)
         else:
             self.tx_lbl.config(text="", foreground=theme.TEXT)
+        if self.tci:
+            self.tci_var.set(self.tci.describe())
         if time.monotonic() >= self.note_until:
             self.msg_var.set(st.message)
         self.after(POLL_MS, self.refresh)

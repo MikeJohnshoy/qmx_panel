@@ -3,7 +3,9 @@
 Three tabs: Panel (frequency, band, mode, transmit state), Terminal (the QMX's
 own terminal applications) and Radio (the menus as an outline; double-click a
 value to set it). Only one tab uses the serial port at a time: the Panel's CAT
-link runs while its tab is shown and is stopped when another tab is chosen."""
+link runs while its tab is shown and is stopped when another tab is chosen. A TCI
+server (default port 50001, this computer only) lets Log4OM, WSJT-X Improved and
+JTDX read and set the frequency and mode and key the transmitter."""
 import argparse
 import tkinter as tk
 from pathlib import Path
@@ -16,6 +18,7 @@ from .menu_reader import edit_menu, read_menu
 from .panel_view import PanelView
 from .radio import qmx_ports
 from .settings_view import RadioMenuView
+from .tci import DEFAULT_PORT, TciServer
 from .terminal_view import TerminalView
 
 LOG_DIR = Path.home() / ".qmx_panel" / "last_read"
@@ -24,6 +27,10 @@ LOG_DIR = Path.home() / ".qmx_panel" / "last_read"
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port")
+    ap.add_argument("--tci-port", type=int, default=DEFAULT_PORT,
+                    help="TCI port for Log4OM, WSJT-X Improved and JTDX (0 turns TCI off)")
+    ap.add_argument("--tci-bind", default="127.0.0.1",
+                    help="address TCI listens on (this computer only, unless you change it)")
     ap.add_argument("--cache", default=str(Path.home() / ".qmx_panel" / "menu.json"))
     args = ap.parse_args()
 
@@ -43,6 +50,12 @@ def main():
     link = RadioLink(port, log_path=cat_log)
     panel = PanelView(nb, link)
     nb.add(panel, text="Panel")
+
+    if args.tci_port:
+        try:
+            panel.tci = TciServer(link, lambda: panel.tx_ok, args.tci_port, args.tci_bind)
+        except OSError as e:
+            panel.tci_var.set(f"TCI is off: port {args.tci_port} could not be opened ({e})")
 
     term = TerminalView(nb, port)
     nb.add(term, text="Terminal")
@@ -96,6 +109,8 @@ def main():
     nb.bind("<<NotebookTabChanged>>", tab_changed)
 
     def on_close():
+        if panel.tci:
+            panel.tci.stop()
         link.stop()
         term.close("Window closed.")
         win.destroy()
