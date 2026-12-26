@@ -5,14 +5,16 @@ for other programs.
 
 **Status: design and bench testing.** The window has a **Panel** tab (frequency,
 band, mode, transmit state), a **Terminal** tab (the QMX's own terminal menus,
-in a window) and a **Radio** outline tab. The Panel tab is new and untried on a
-radio. There is no audio, TCI or panadapter yet.
+in a window) and a **Radio** outline tab. The Panel tab works on a QMX+
+(frequency, mode, band, steps, keyer speed; transmit and the S-meter bar are untried).
+TCI control (frequency, mode, PTT, keyer speed) is built and untried. There is no
+TCI audio or panadapter yet.
 
 ## Panel tab
 
     py -m qmx_panel            (or: py -m qmx_panel --port COM3)
 
-- Shows the radio's frequency, band, mode, RX/TX, the raw S-meter reply and, while
+- Shows the radio's frequency, band, mode, RX/TX, an S-meter bar (the radio's `SM` reading in dB, 0 to 80) and, while
   transmitting, power and SWR. It polls the radio over CAT about 5 times a second.
 - Tune with the mouse wheel over the frequency, the + and - buttons, or "Go to"
   (kHz or MHz). The step buttons are the radio's own enabled VFO tune rates, read
@@ -29,6 +31,36 @@ radio. There is no audio, TCI or panadapter yet.
 - The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX` and `RX` commands.
 - The Panel tab holds the serial port only while it is shown. Choosing the
   Terminal or Radio tab releases the port so they can use it.
+
+## TCI control
+
+The Panel tab runs a TCI server (Expert Electronics' Transceiver Control
+Interface) so that Log4OM, WSJT-X Improved and JTDX can read and set the
+frequency and mode and key the transmitter. Nothing to switch on: it starts with
+the program on `127.0.0.1:50001`, this computer only. `--tci-port N` changes the
+port (0 turns TCI off); `--tci-bind ADDRESS` changes where it listens (there is no
+password, so use a trusted network only).
+
+- **This version carries no audio.** Leave "Use TCI audio" off. For FT8, choose
+  the QMX's USB sound card in the program's own audio settings, with the radio in
+  audio mode (not I/Q).
+- **WSJT-X Improved or JTDX:** Settings, Radio: Rig "TCI Client RX1" (the exact
+  name depends on the version), network server `127.0.0.1:50001`, PTT method CAT,
+  Mode Data/Pkt (the program then selects DIGU, which is the QMX's DIGI mode).
+- **Log4OM:** its TCI radio interface, host `127.0.0.1`, port 50001.
+- **Transmit** from a client works only while "Allow transmit" is ticked on the
+  Panel tab; otherwise the client is told `trx:0,false;`. When the client that
+  keyed the transmitter disconnects, the panel unkeys.
+- **The Panel tab must be showing.** TCI needs the serial port, which the Panel
+  tab holds only while it is shown. With the Terminal or Radio tab open, clients
+  stay connected, see the last values, and cannot change anything.
+- **What it offers:** frequency (`vfo`, `dds`), mode (`modulation`: USB, LSB, CW,
+  CWR, AM, DIGU), PTT (`trx`), keyer speed. Split, RIT, XIT and drive read as off or
+  100, since the QMX+ has no CAT equivalent. Up to 4 clients at once.
+- The panel line "TCI on ..." under the Panel tab shows the clients and the last
+  event, for example a refused transmit.
+- To check the server from another program, run maxibitx's
+  `tools/tci_client.py --host 127.0.0.1` against it.
 
 ## Settings window
 
