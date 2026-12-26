@@ -4,11 +4,13 @@ from pathlib import Path
 
 import serial
 
+from . import menu_edit
 from .menu_model import crawl
 from .radio import Cat, RadioState
-from .term import TermSession
+from .term import TermError, TermSession
 
-KEY_NAMES = {b"\x1b[A": "UP", b"\x1b[B": "DOWN", b"\r": "ENTER", b"\x11": "CTRL-Q"}
+KEY_NAMES = {b"\x1b[A": "UP", b"\x1b[B": "DOWN", b"\x1b[C": "RIGHT", b"\x1b[D": "LEFT",
+             b"\r": "ENTER", b"\x11": "CTRL-Q"}
 
 
 def write_log(sess, log_dir, root=None):
@@ -50,3 +52,39 @@ def read_menu(port, factory=serial.Serial, max_depth=4, progress=None,
                 cat.restore_state(state)
             cat.close()
     return fw, root, ok
+
+
+def edit_menu(port, path, name, target, factory=serial.Serial, log_dir=None, **term_kw):
+    """Set one value. path: group names from Configuration down to the list
+    holding the row. Returns (old, shown_after_edit, read_back, restored_ok);
+    read_back is the value after leaving the list and opening it again."""
+    why = menu_edit.edit_denied(path, name)
+    if why:
+        raise PermissionError(f"{name!r} is not edited from the panel: {why}")
+    cat = Cat.open(port, factory)
+    sess = TermSession(cat.ser, **term_kw)
+    state = RadioState(None, None, None)
+    out = None
+    try:
+        live = sess.probe()
+        if not live:
+            state = cat.save_state()
+        sess.enter(live)
+        menu_edit.goto(sess, path)
+        old, new = menu_edit.edit_value(sess, name, target)
+        if not sess.back_to_main():
+            raise TermError("could not get back to the main menu after the edit")
+        menu_edit.goto(sess, path)
+        lv = menu_edit.select(sess, name)
+        out = (old, new, lv.selected()[1] or "")
+    finally:
+        ok = False
+        try:
+            ok = sess.leave()
+        finally:
+            if log_dir:
+                write_log(sess, log_dir)
+            if ok:
+                cat.restore_state(state)
+            cat.close()
+    return out + (ok,)

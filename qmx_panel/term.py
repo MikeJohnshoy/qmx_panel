@@ -11,6 +11,10 @@ Facts below were measured on real radios by the Tab5 panadapter author
     item, so open() probes first and sends no CR to a live menu
   * the radio repaints in two stages: wait for ~300 ms of silence
   * Backspace is 0x7F (0x08 does nothing)
+  * a row with a value is edited where it stands: with it selected, Right and
+    Left step the value (a list cycles, a number moves by the row's own step)
+    and the radio redraws only that value, not the screen; Ctrl-Q leaves the
+    list
   * the radio remembers the selection, so after a clean exit the next open
     starts on "Exit terminal"; one Down steps off it
 Never type printable characters from automation: that edits values.
@@ -86,15 +90,16 @@ class TermSession:
             self._feed(data)
         return bool(data)
 
-    def pump(self):
+    def pump(self, quiet=None):
         """Read until the radio has been quiet for self.quiet (or self.wait)."""
+        quiet = self.quiet if quiet is None else quiet
         end = time.monotonic() + self.wait
         last = time.monotonic()
         while True:
             now = time.monotonic()
             if self.poll():
                 last = now
-            elif now - last >= self.quiet:
+            elif now - last >= quiet:
                 break
             if now >= end:
                 break
@@ -105,9 +110,9 @@ class TermSession:
         self.ser.write(data)
         self.ser.flush()
 
-    def key(self, k):
+    def key(self, k, quiet=None):
         self.write(k)
-        self.pump()
+        self.pump(quiet)
         self.log.append((k, self.lines()))
 
     # ---- screen

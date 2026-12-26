@@ -1,7 +1,7 @@
 """python -m qmx_panel [--port COMn] [--cache FILE]
 
 Settings window with two tabs: Terminal (the QMX's own terminal applications)
-and Radio (the menus as an outline; experimental)."""
+and Radio (the menus as an outline; double-click a value to set it)."""
 import argparse
 import tkinter as tk
 from pathlib import Path
@@ -9,7 +9,7 @@ from tkinter import ttk
 
 from . import theme
 from .menu_model import load_tree, save_tree
-from .menu_reader import read_menu
+from .menu_reader import edit_menu, read_menu
 from .radio import qmx_ports
 from .settings_view import RadioMenuView
 from .terminal_view import TerminalView
@@ -48,7 +48,23 @@ def main():
             raise RuntimeError("the radio did not return to CAT mode; restart it with its power knob")
         return fw, root
 
-    view = RadioMenuView(nb, read_callback=read)
+    def edit(path, name, target):
+        if term.ctl and term.ctl.is_open:
+            raise RuntimeError("close the Terminal tab first")
+        p = port()
+        if not p:
+            raise RuntimeError("no QMX serial port found")
+        old, new, back, ok = edit_menu(p, path, name, target, log_dir=LOG_DIR.parent / "last_edit")
+        if not ok:
+            raise RuntimeError(f"{name} reads {back} but the radio did not return to CAT mode; "
+                               "restart it with its power knob")
+        return old, new, back
+
+    def save_cache():
+        if view.root_node:
+            save_tree(args.cache, view.firmware, view.root_node)
+
+    view = RadioMenuView(nb, read_callback=read, edit_callback=edit, saved_callback=save_cache)
     nb.add(view, text="Radio")
     if Path(args.cache).exists():
         fw, root = load_tree(args.cache)
