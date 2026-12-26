@@ -86,13 +86,14 @@ class RadioMenuView(ttk.Frame):
                                             f"Reading the radio's menus... {name}"))
                 self.after(0, lambda: self._done(fw, root, None))
             except Exception as e:                       # shown, never raised into Tk
-                self.after(0, lambda: self._done(None, None, e))
+                err = e
+                self.after(0, lambda: self._done(None, None, err))
 
         threading.Thread(target=work, daemon=True).start()
 
     def _done(self, fw, root, err):
         self.read_btn.state(["!disabled"])
         if err:
-            self.status_var.set(f"Read failed: {err}")
+            self.status_var.set(f"Read failed: {type(err).__name__}: {err}")
         else:
             self.load(root, fw, "(read from the radio)")

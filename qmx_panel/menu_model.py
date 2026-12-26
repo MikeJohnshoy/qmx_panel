@@ -64,6 +64,11 @@ def is_denied(name):
 MAX_LIST = 60
 
 
+def _where(sess):
+    lv = sess.level()
+    return f"innermost menu {lv.title!r}" if lv else "no menu on screen"
+
+
 def read_items(sess):
     """Every row of the list that is on screen, as (name, value), by stepping
     Down until the first row comes round again (lists wrap). Ends with the
@@ -127,11 +132,13 @@ def _read_box(sess, node, depth, max_depth, progress):
         pos = step_to(sess, items, pos, i)
         sess.key(ENTER)
         if sess.box_count() != boxes + 1:
-            raise TermError(f"Enter on {child.name!r} did not open a menu")
+            raise TermError(f"Enter on {child.name!r} did not open a menu "
+                            f"({sess.box_count()} boxes, expected {boxes + 1}; {_where(sess)})")
         _read_box(sess, child, depth + 1, max_depth, progress)
         sess.key(QUIT)
         if sess.box_count() != boxes:
-            raise TermError(f"Ctrl-Q from {child.name!r} did not leave one level")
+            raise TermError(f"Ctrl-Q from {child.name!r} did not leave one level "
+                            f"({sess.box_count()} boxes, expected {boxes}; {_where(sess)})")
     return node
 
 
