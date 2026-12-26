@@ -310,6 +310,23 @@ def test_headphones(cat):
     set_iq(cat, 0)
 
 
+READ_ONLY = ("FW;", "KS;", "RT;", "TR;", "AG;", "RG;", "SM;", "IF;", "BN;", "SS;", "ID;")
+
+
+def test_readings(cat, saved):
+    """Ask the radio what it says for commands the panel may use. Only queries
+    are sent (never RU, RD, RC, RR or any set), plus MD to change the mode, which
+    is put back afterwards."""
+    say("\n== Readings (queries only) ==")
+    for mode in ("3", "6", "2"):
+        cat.set(f"MD{mode};")
+        time.sleep(0.3)
+        say(f"  mode MD{mode}:")
+        for cmd in READ_ONLY:
+            say(f"    {cmd:4} -> {cat.query(cmd)!r}")
+    cat.set(saved[1])
+
+
 def read_tx(cat):
     say(f"    TQ {cat.query('TQ;')}  PC {cat.query('PC;')}  SW {cat.query('SW;')}")
 
@@ -367,6 +384,8 @@ def main():
     ap.add_argument("--ref", type=float, help="known carrier in kHz")
     ap.add_argument("--find", action="store_true",
                     help="find the I/Q dial position using any steady signal")
+    ap.add_argument("--readings", action="store_true",
+                    help="only query FW, KS, RT, TR, AG, RG, SM, IF, BN, SS and ID in CW, Digi and USB")
     ap.add_argument("--tx", action="store_true", help="run transmit tests")
     ap.add_argument("--tx-only", action="store_true",
                     help="run only the transmit tests (no antenna needed, no receive tests)")
@@ -392,7 +411,9 @@ def main():
         if None in saved:
             sys.exit(f"radio did not report its state: {saved}")
         say(f"  radio state: {saved}")
-        if not args.tx_only:
+        if args.readings:
+            test_readings(cat, saved)
+        elif not args.tx_only:
             test_audio(cat, indev)
             if args.ref:
                 test_iq_position(cat, indev, args.ref)
