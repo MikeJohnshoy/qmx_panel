@@ -400,22 +400,27 @@
     "children": [
      {
       "name": "Message 1",
-      "value": "CQ CQ CQ DE <call>",
+      "value": "",
       "kind": "item"
      },
      {
       "name": "Message 2",
-      "value": "CQ CQ CQ DE <call>",
+      "value": "",
       "kind": "item"
      },
      {
-      "name": "Repeats",
-      "value": "3",
+      "name": "Message 3",
+      "value": "",
       "kind": "item"
      },
      {
       "name": "Interval",
-      "value": "14",
+      "value": "0",
+      "kind": "item"
+     },
+     {
+      "name": "Repeats",
+      "value": "0",
       "kind": "item"
      }
     ]
