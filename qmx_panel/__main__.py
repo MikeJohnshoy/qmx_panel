@@ -37,7 +37,10 @@ def main():
     nb = ttk.Notebook(win)
     nb.pack(fill="both", expand=True)
 
-    link = RadioLink(port)
+    cat_log = LOG_DIR.parent / "cat.log"
+    cat_log.parent.mkdir(parents=True, exist_ok=True)
+    cat_log.write_text("", encoding="utf-8")
+    link = RadioLink(port, log_path=cat_log)
     panel = PanelView(nb, link)
     nb.add(panel, text="Panel")
 

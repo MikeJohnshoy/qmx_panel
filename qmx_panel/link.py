@@ -50,8 +50,10 @@ def _num(rx, reply, scale=1.0):
 
 
 class RadioLink:
-    def __init__(self, port_fn, factory=serial.Serial, interval=0.15):
+    def __init__(self, port_fn, factory=serial.Serial, interval=0.15, log_path=None):
         self.port_fn, self.factory, self.interval = port_fn, factory, interval
+        self.log_path = log_path             # every command sent, and each change in what the radio answers
+        self._last = {}
         self._lock = threading.Lock()
         self._status = Status()
         self._queue = []
@@ -106,6 +108,27 @@ class RadioLink:
     def set_tx(self, on):
         self.send("TX;" if on else "RX;")
 
+    def _log(self, text):
+        if not self.log_path:
+            return
+        try:
+            with open(self.log_path, "a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%H:%M:%S')} {text}\n")
+        except OSError:
+            pass
+
+    def _ask(self, cat, cmd):
+        """Query; the answer is logged when it differs from the last one."""
+        reply = cat.query(cmd, 0.3)
+        if self._last.get(cmd) != reply:
+            self._last[cmd] = reply
+            self._log(f"{cmd} -> {reply!r}")
+        return reply
+
+    def _sent(self, cat, cmd):
+        cat.send(cmd)
+        self._log(f"sent {cmd}")
+
     # ---- the thread
     def _set_status(self, **kw):
         with self._lock:
@@ -156,7 +179,7 @@ class RadioLink:
     def _close(self, cat, unkey):
         try:
             if unkey and self.status().tx:
-                cat.send("RX;")
+                self._sent(cat, "RX;")
                 time.sleep(0.1)
         except (serial.SerialException, OSError):
             pass
@@ -170,21 +193,21 @@ class RadioLink:
             queue, self._queue = self._queue, []
             fa, self._pending_fa = self._pending_fa, None
         for cmd in queue:
-            cat.send(cmd)
+            self._sent(cat, cmd)
             time.sleep(0.03)
         if fa is not None:
-            cat.send(f"FA{fa:011d};")
+            self._sent(cat, f"FA{fa:011d};")
             time.sleep(0.03)
         misses = 0
-        freq = _num(_FA, cat.query("FA;", 0.3))
+        freq = _num(_FA, self._ask(cat, "FA;"))
         misses += freq is None
-        mode = _num(_MD, cat.query("MD;", 0.3))
-        tq = _num(_TQ, cat.query("TQ;", 0.3))
-        sm_raw = cat.query("SM;", 0.3) or ""
+        mode = _num(_MD, self._ask(cat, "MD;"))
+        tq = _num(_TQ, self._ask(cat, "TQ;"))
+        sm_raw = self._ask(cat, "SM;") or ""
         power = swr = None
         if tq == 1:
-            power = _num(_PC, cat.query("PC;", 0.3), 10)
-            swr = _num(_SW, cat.query("SW;", 0.3), 100)
+            power = _num(_PC, self._ask(cat, "PC;"), 10)
+            swr = _num(_SW, self._ask(cat, "SW;"), 100)
         if misses:
             self._misses = getattr(self, "_misses", 0) + 1
             if self._misses >= MISSES_BEFORE_RECONNECT:

@@ -48,6 +48,8 @@ def setup_style(root):
     s.configure("TButton", background=TILE, foreground=TEXT, padding=(10, 6),
                 font=(ui, 11, "bold"), borderwidth=1, focusthickness=0)
     s.map("TButton", background=[("active", TILE_HI), ("disabled", PANEL)])
+    s.configure("On.TButton", background=ACCENT, foreground=ACCENT_INK)
+    s.map("On.TButton", background=[("active", ACCENT), ("disabled", PANEL)])
     s.configure("TNotebook", background=GROUND, borderwidth=0)
     s.configure("TNotebook.Tab", background=PANEL, foreground=MUTED, padding=(14, 6),
                 font=(ui, 11, "bold"))

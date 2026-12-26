@@ -114,9 +114,17 @@ class PanelView(ttk.Frame):
         self.step.set(hz)
         self._mark_step()
 
+    @staticmethod
+    def _mark(button, on):
+        """Show a button as the chosen one by its style. (The 'pressed' state is
+        the button's own click state: setting it from a timer cancels clicks.)"""
+        want = "On.TButton" if on else "TButton"
+        if str(button.cget("style")) != want:
+            button.configure(style=want)
+
     def _mark_step(self):
         for st, b in self.step_btns.items():
-            b.state(["pressed"] if st == self.step.get() else ["!pressed"])
+            self._mark(b, st == self.step.get())
 
     def nudge(self, direction):
         base = self.target if self.target is not None else self.freq
@@ -173,9 +181,9 @@ class PanelView(ttk.Frame):
             self.freq_lbl.config(text="-.---.---")
             self.band_lbl.config(text="")
         for code, b in self.mode_btns.items():
-            b.state(["pressed"] if code == st.mode else ["!pressed"])
+            self._mark(b, code == st.mode)
         for name, b in self.band_btns.items():
-            b.state(["pressed"] if name == band else ["!pressed"])
+            self._mark(b, name == band)
         self.state_lbl.config(text="TX" if st.tx else "RX" if st.tx is not None else "",
                               fg=theme.TX_RED if st.tx else theme.RIT_GREEN)
         self.ptt_btn.config(text="Unkey" if st.tx else "TX")
