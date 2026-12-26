@@ -15,7 +15,9 @@ radio. There is no audio, TCI or panadapter yet.
 - Shows the radio's frequency, band, mode, RX/TX, the raw S-meter reply and, while
   transmitting, power and SWR. It polls the radio over CAT about 5 times a second.
 - Tune with the mouse wheel over the frequency, the + and - buttons, or "Go to"
-  (kHz or MHz). The step buttons set the tuning step. Band Up and Down use the
+  (kHz or MHz). The step buttons are the radio's own enabled VFO tune rates, read
+  from the saved Radio-tab menu (10 Hz, 100 Hz, 500 Hz and 1 kHz until it has been
+  read). They set the tuning step. Band Up and Down use the
   radio's own band step; a band button returns to the last frequency used on that
   band, or to its FT8 frequency.
 - Mode buttons: LSB, USB, CW, AM, DIGI, CWR.
@@ -68,6 +70,7 @@ radio. There is no audio, TCI or panadapter yet.
     py tools\qmx_bench.py --ref 10000
     py tools\qmx_bench.py --tx
     py tools\qmx_bench.py --tx-only
+    py tools\qmx_bench.py --readings
 
 - `--list` shows the serial ports and audio devices and changes nothing.
 - With no options it checks CAT, the `Q9` switch, audio capture, CW decode and
@@ -76,6 +79,8 @@ radio. There is no audio, TCI or panadapter yet.
   you can hear, such as WWV on 10000 kHz.
 - `--tx` adds the transmit tests. **Connect a dummy load first.** The script
   asks you to confirm.
+- `--readings` sends only queries (`FW`, `KS`, `RT`, `TR`, `AG`, `RG`, `SM`, `IF`, `BN`,
+  `SS`, `ID`) in CW, Digi and USB mode and logs the answers. It never transmits.
 - `--tx-only` runs just the transmit tests, so the dummy load can stay on. The
   CW decode test needs an antenna.
 
