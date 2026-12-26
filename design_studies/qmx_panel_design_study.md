@@ -41,8 +41,8 @@ through or demodulates I/Q. Everything after it (speakers, TCI) is the same.
 and bridging. Receive filtering, noise blanking, EQ, the keyer, TX/RX and CW decode
 (`TB;`) stay in the QMX+. The exception is I/Q mode, where qmx_panel demodulates
 the I/Q itself to give audio to TCI clients (WSJT-X, JTDX and other digital-mode
-programs). FT8 transmit uses `TA` tone commands, so no transmit audio path is
-needed in that mode.
+programs). FT8 transmit goes to the radio as USB audio in both modes, at full
+scale (measured); `TA` tone commands remain a fallback.
 
 **Full-span panadapter together with the radio's own receiver.** Measured on the
 bench (2026-12-26, RX outside band ON): with `Q9 1;` the QMX headphone jack still
@@ -157,16 +157,15 @@ question 8 waits for the audio pass-through (step 7).
 1. Which COM port and audio devices does Windows show, and can the program find
    them without being told?
 2. In audio mode, does USB audio sent to the radio transmit cleanly after `TX;`
-   in DiGi mode? **Open.** The first try (tone at 50% of full scale, Digi VOX
-   OFF, `TX;` sent) put the radio in transmit (`TQ1;`) but read 0 W. The
-   manual says DiGi keys the PA only when the tone peaks above the Rise
-   threshold (80% of maximum). Retest at full level (`--tx`, now the default).
-   The Digi VOX setting should not matter: with VOX OFF the manual has the host
-   enable transmit with a CAT command, which is what the script does.
-3. The same in I/Q mode. If it fails, can `TA` (tone frequency commands) be used?
-   **Open.** With `TA1500;` the radio read 5.0 W with SWR 1.05 into the dummy
-   load, so it appears to transmit; no tone was confirmed because nothing was
-   listening. Check with a second receiver.
+   in DiGi mode? **Answered for power:** yes at full scale: the radio read 5.6 W
+   (SWR 1.11) and an external meter 5.9 W (SWR 1.04) into a dummy load. At 50% of
+   full scale it read 0 W: DiGi keys the PA only when the tone peaks above the
+   Rise threshold (80% of maximum), so TCI transmit audio must reach near full
+   scale. Digi VOX stays OFF; `TX;` enables transmit. Tone frequency and
+   spectral purity are not yet checked with a second receiver.
+3. The same in I/Q mode. **Answered for power:** yes, the same 5.5 W internal and
+   5.9 W external. The `TA` command also transmitted (5.4 W). So I/Q mode does not
+   need `TA` for FT8 transmit. The tone itself is not yet checked.
 4. In I/Q mode, where is the dial? **Answered:** at +12 kHz in the I/Q baseband
    (measured +11996 Hz with a carrier 1 and 2 kHz above the dial), and the
    sideband is upright: a higher RF frequency is a higher baseband frequency
