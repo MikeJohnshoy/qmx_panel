@@ -103,12 +103,26 @@ Controls from rigctl_panel that probably do not carry over:
 
 ## 5. TCI
 
-- Server on port 50001, localhost by default.
-- Use maxibitx's `tci.c`, `tci_ws.c` and `tci_stream.c` as the reference.
-- First subset: start-up announcements, frequency, mode, PTT, receive audio,
-  transmit audio, CW macros. I/Q over TCI later, if a client needs it.
-- WSJT-X needs a version with TCI support, such as WSJT-X Improved or JTDX.
-- Log4OM has a TCI CAT engine. It has not been tried against this server design.
+- Server on port 50001, localhost by default (`--tci-bind` changes it). Python
+  standard library only (`ws.py` is the WebSocket, `tci.py` the protocol).
+- Modelled on maxibitx's `tci.c`: lowercase keywords, one command per message,
+  protocol `ExpertSDR3,2.0` (JTDX and WSJT-X Improved key their TCI behaviour to
+  it), `device:qmx`, `start;` before `ready;`, every set echoed to every client
+  with the value in force, a read answered to the asker alone.
+- Built (control only): `vfo`, `dds`, `modulation` (USB, LSB, CW, CWR, AM, DIGU),
+  `trx`, keyer speed. A requested value is reported for 1.5 s, until the radio's
+  own reading catches up. Split, RIT, XIT, drive and the noise features read as off
+  or 100: the QMX+ has no CAT command for them.
+- PTT: refused (`trx:0,false;`) unless "Allow transmit" is ticked; another client
+  cannot unkey the one that keyed; the panel unkeys when that client leaves.
+- TCI works while the Panel tab is showing, because the CAT link holds the port
+  only then. A second serial port (build step 4) would lift that.
+- Not built: receive audio, transmit audio, I/Q, CW text (`cw_macros`). A client
+  that asks for `audio_start` or `iq_start` gets no answer, and the line is
+  logged. FT8 therefore uses the QMX's USB sound card directly until TCI audio
+  exists.
+- WSJT-X needs a version with TCI support, such as WSJT-X Improved, or JTDX.
+- Log4OM has a TCI radio interface (made for SunSDR radios). Not yet tried.
 
 ## 6. Language
 
@@ -154,7 +168,7 @@ built and tested before the audio and TCI questions are answered. See
 | 5 | `tools/qmx_bench.py` tests that are still open: `--find`, transmit (section 9) | Bench questions answered |
 | 6 | CAT panel: band, frequency, mode, tuning steps from the radio's tune rates, S-meter (frequency, mode, band, tuning steps, keyer speed and filter width work on a QMX+; RIT, volume and split not built; the S-meter bar is untried and shows the radio's `SM` dB reading on a 0 to 80 scale, without S-unit labels) | The panel and the radio's display stay in step |
 | 7 | Audio pass-through to speakers | Receive audio is clean |
-| 8 | TCI control, then TCI audio and PTT | Log4OM follows the radio; an FT8 contact is made |
+| 8 | TCI control (built, untried on a client), then TCI audio | Log4OM follows the radio; an FT8 contact is made |
 | 9 | CW macros, typed text, decoded text | A CW contact is made from the panel |
 | 10 | I/Q mode: panadapter, demodulation, click to tune | FT8 and CW still work with it on |
 | Phase 2 | SSB voice | |
