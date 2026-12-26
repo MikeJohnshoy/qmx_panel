@@ -211,3 +211,21 @@ class EmptyValueScreenTests(unittest.TestCase):
         self.assertTrue(lv.editable)
         self.assertEqual(len(lv.rows), 14)
         self.assertEqual(lv.rows[-1], ("Repeats", "0"))
+
+
+class NarrowBoxScreenTests(unittest.TestCase):
+    """Configuration > VFO > VFO tune rates: the box is only as wide as its
+    title, so the title is followed by the corner and no dashes."""
+
+    def test_box_title_followed_by_the_corner(self):
+        raw = (Path(__file__).parent / "data" / "vfo_rates_frame_fw_1_04_010.raw").read_bytes()
+        class Quiet:
+            def read(self, n): return b""
+        sess = TermSession(Quiet())
+        sess._feed(raw)
+        self.assertEqual(sess.box_count(), 4)
+        lv = sess.level()
+        self.assertEqual(lv.title, "VFO tune rates")
+        self.assertEqual(lv.rows[0], ("10MHz", "NO"))
+        self.assertEqual(len(lv.rows), 8)
+        self.assertTrue(lv.complete)
