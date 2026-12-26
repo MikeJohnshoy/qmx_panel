@@ -1,8 +1,9 @@
 # qmx_panel: the radio's menus in the Settings window
 
-Status: 2026-12-26. The Terminal tab works on a QMX+ (firmware 1_04_010). The
-Radio tab's reader is built and tested against a simulated radio drawn like the
-real screens; it has not yet read the real radio.
+Status: 2026-12-26. The Terminal tab and the Radio tab's reader work on a QMX+
+(firmware 1_04_010). Editing from the Radio tab is built and tested against a
+simulated radio and a real capture of an edit; it has not yet been run on the
+real radio.
 
 ## 1. Idea
 
@@ -51,9 +52,14 @@ CAT has no commands for menu items. The route is the QMX terminal mode:
   time, CW-R, Choose filters. CW Keyer holds Keyer mode, Keyer swap, Keyer
   weight, Auto Space, Semi QSK, Custom Semi QSK, Practice mode, Straight mode,
   GPS protection, Key from USB DTR.
-- Editing a value cycles or retypes it in place.
-- A real capture is kept in `tests/data/menu_fw_1_04_010.raw` and replayed by
-  the tests.
+- A row with a value is edited where it stands. With it selected (the cursor is
+  shown at the end of the value), Right and Left step the value. A list cycles
+  (Keyer mode: IAMBIC A, IAMBIC B, Ultimatic, Straight; yes/no rows have two
+  values). A number moves by that row's own step (CW center: 50 Hz). The radio
+  redraws only the value, not the screen. Ctrl-Q leaves the whole list, not just
+  the edit, and the value is then shown changed in the list.
+- Real captures are kept in `tests/data/` (`menu_fw_1_04_010.raw`,
+  `edit_keyer_cw_center_fw_1_04_010.raw` and others) and replayed by the tests.
 
 ## 4. The reader
 
@@ -75,12 +81,29 @@ CAT has no commands for menu items. The route is the QMX terminal mode:
   during the last read are saved in `~/.qmx_panel/last_read/`.
 - Only Configuration is read. PC and CAT and System are not.
 
-## 5. Editing (next)
+## 5. Editing
 
-Show an edit box per item: a drop-down for lists, a check box for yes/no, a
-number box for numbers, a text box for text. Changes go through the terminal,
-and the tab is disabled while the radio transmits. Hardware tests, Factory reset
-and Update firmware stay locked.
+Double-click a value in the Radio tab (or select it and press Enter), type the
+new value, and `menu_reader.edit_menu` sets it through the terminal:
+
+- It opens the list that holds the row, selects the row, and steps it with Right
+  (and Left) until the screen shows the wanted value. A list is matched without
+  regard to case and cycles at most once. A number is matched by stepping: the
+  first press shows the row's step and direction, then it presses toward the
+  target. A target between two steps is refused.
+- If the value cannot be reached, the old value is put back and the error says
+  why (for a list it names the values the row offers).
+- It leaves the list, opens it again and reads the value, so the Radio tab shows
+  what the radio holds, not what was asked for. The cache is rewritten.
+- It sends only Up, Down, Enter (on menus), Left, Right and Ctrl-Q, never a
+  character. CAT is paused, and frequency, mode and I/Q are restored afterwards.
+- Not edited from the panel (`menu_edit.edit_denied`): Protection, Band config.,
+  CAT config, GPS & Ser. ports, Messages, Advanced config, Experimental, TCXO
+  frequency and calibration, Band limits, Band version, IQ Mode, Set time, Real
+  time clock, any row naming DTR or PTT, and every row the crawler skips. Use the
+  Terminal tab for those.
+- Text entries (Messages) are not edited yet. Typing needs the character keys,
+  which the panel never sends on its own.
 
 ## 6. Open questions for the bench
 
@@ -89,3 +112,5 @@ and Update firmware stay locked.
 3. Do any rows without a value turn out to be actions, not sub-menus?
 4. Does the second serial port work alongside CAT on this radio?
 5. Does opening the menu mute receive audio or break an I/Q stream?
+6. Does a value take effect on each Right or Left press, or when the list is left?
+7. How far does a long row travel by single steps (TCXO, PLL, Drive level), and does any row step faster when a key repeats?

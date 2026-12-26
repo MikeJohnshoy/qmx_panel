@@ -1,6 +1,6 @@
 # qmx_panel: design study
 
-Status: 2026-12-26. The Terminal tab works on a QMX+ (firmware 1_04_010). The Radio tab's menu reader is built and tested against a simulated radio, not yet run on the real one. Nothing else here has been built.
+Status: 2026-12-26. The Terminal tab and the Radio tab's menu reader work on a QMX+ (firmware 1_04_010). Editing from the Radio tab is built and tested against a simulated radio, not yet run on the real one. Nothing else here has been built.
 
 ## 1. Goal
 
@@ -35,6 +35,24 @@ source, not from running it.
 
 The audio code has one input (the QMX) and one stage that either passes audio
 through or demodulates I/Q. Everything after it (speakers, TCI) is the same.
+
+**Rule.** The radio owns the signal path; qmx_panel owns display, control, logging
+and bridging. Receive filtering, noise blanking, EQ, the keyer, TX/RX, CW decode
+(`TB;`) and FT8 tones (`TA`) stay in the QMX+. The one exception is I/Q mode, where
+qmx_panel demodulates a monitor signal.
+
+**Full-span panadapter together with the radio's own receiver.** Measured on the
+bench (2026-12-26, RX outside band ON): with `Q9 1;` the QMX headphone jack still
+carries normal receive audio, so the radio's own filters, noise blanking and AGC
+can be used for listening while USB carries I/Q for the display. Not yet known:
+whether the jack audio is exactly what audio mode would send, and whether the
+sidetone still reaches it (none was heard in I/Q mode). Options:
+
+1. Listen on the QMX headphone jack while USB carries I/Q. Works for listening.
+2. Headphone jack to the PC line-in for FT8 decode audio; transmit with `TA`.
+   Needs a cable and a level check.
+3. An external HF SDR on a splitter, for the spectrum only.
+4. Switch `Q9` back and forth quickly (poor: each switch takes about 110 ms).
 
 ## 3. Architecture
 
@@ -104,10 +122,11 @@ qmx_panel/
   README.md  LICENSE  requirements.txt  .gitattributes  .gitignore
   design_studies/  this study
   qmx_panel/       radio.py term.py terminal_core.py terminal_view.py tx_guard.py
-                   theme.py menu_model.py menu_reader.py settings_view.py
+                   theme.py menu_model.py menu_reader.py menu_edit.py
+                   settings_view.py
                    later: audio.py tci.py spectrum.py panel.py
   tests/           fake_qmx.py (CAT and terminal menus), test_menu.py,
-                   test_terminal.py, data/ (a real terminal capture)
+                   test_terminal.py, test_edit.py, data/ (real terminal captures)
   tools/           qmx_bench.py  qmx_term_capture.py
 ```
 
@@ -122,8 +141,8 @@ built and tested before the audio and TCI questions are answered. See
 | Step | Content | Done when |
 |---|---|---|
 | 1 | Terminal tab: the radio's own terminal menus in a window, with a transmit guard | Done; works on a QMX+ |
-| 2 | Radio tab: read the whole menu tree from the radio (read-only), cache it, show current values | The outline matches the radio's own menus |
-| 3 | Editing from the Radio tab: lists, yes/no and numbers, then text. Hardware tests, Factory reset and Update firmware stay locked | A changed value shows on the radio |
+| 2 | Radio tab: read the whole menu tree from the radio (read-only), cache it, show current values | Done; the Configuration tree reads on a QMX+ |
+| 3 | Editing from the Radio tab: lists, yes/no and numbers (built, not yet run on the radio); text entries later. Protected rows stay locked | A changed value shows on the radio |
 | 4 | Second serial port, so menus and CAT can work together | Menu open while the dial keeps tuning |
 | 5 | `tools/qmx_bench.py` tests that are still open: `--find`, transmit (section 9) | Bench questions answered |
 | 6 | CAT panel: band, frequency, mode, S-meter | The panel and the radio's display stay in step |
@@ -143,11 +162,21 @@ question 8 waits for the audio pass-through (step 7).
 2. In audio mode, does USB audio sent to the radio transmit cleanly after `TX;`
    in DiGi mode?
 3. The same in I/Q mode. If it fails, can `TA` (tone frequency commands) be used?
-4. In I/Q mode, where is the dial? The Tab5 panadapter code puts it at +12 kHz.
-   Which way round is the sideband?
-5. Does `TB;` still return decoded CW in I/Q mode?
+4. In I/Q mode, where is the dial? **Answered:** at +12 kHz in the I/Q baseband
+   (measured +11996 Hz with a carrier 1 and 2 kHz above the dial), and the
+   sideband is upright: a higher RF frequency is a higher baseband frequency
+   with I on the left channel and Q on the right. In CW mode a carrier on the
+   dial appeared at +12.7 kHz, so the marker is offset by the 700 Hz CW offset.
+   Re-measure on another band and mode before relying on it.
+5. Does `TB;` still return decoded CW in I/Q mode? **Answered:** yes, it returns
+   text. Two earlier runs returned nothing; the cause is unknown. Decode quality in I/Q mode against audio mode is not compared.
 6. In I/Q mode, do the QMX headphones still carry normal audio and sidetone?
-7. How long does a `Q9` switch take, and does anything else reset?
+   **Answered for audio:** yes, it sounds normal. **Sidetone:** none heard with
+   the paddle tapped in I/Q mode; check with I/Q off and with practice mode on.
+   Still to add to the bench script: record the headphone jack into the PC in
+   both modes and compare.
+7. How long does a `Q9` switch take, and does anything else reset? **Answered:**
+   about 110 ms; frequency and mode were unchanged by the switch.
 8. How long is the delay from the radio to the PC speakers? For CW sending, the
    QMX headphones are likely the better monitor.
 
