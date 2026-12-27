@@ -7,8 +7,9 @@ for other programs.
 band, mode, transmit state), a **Terminal** tab (the QMX's own terminal menus,
 in a window) and a **Radio** outline tab. The Panel tab works on a QMX+
 (frequency, mode, band, steps, keyer speed; transmit and the S-meter bar are untried).
-TCI control (frequency, mode, PTT, keyer speed) is built and untried. There is no
-TCI audio or panadapter yet.
+TCI control (frequency, mode, PTT, keyer speed) works with Log4OM and WSJT-X
+(untried: PTT). The I/Q panadapter is built and untried on the radio. There is no
+TCI audio yet.
 
 ## Panel tab
 
@@ -28,12 +29,21 @@ TCI audio or panadapter yet.
   panel sets the CW passband and then the CW center through the radio's `MM` menu
   command and applies them with `MU`; the blue dot is what the radio reports, an
   amber ring is a request not yet confirmed. Only those two rows can be set this way.
+- I/Q panadapter (tick "I/Q panadapter"): spectrum over waterfall from the radio's I/Q
+  stream. The panel sends `Q9 1;` to switch the radio's USB audio to I/Q (the
+  headphones keep their normal audio) and puts the old setting back when you untick it,
+  leave the tab or close the window. The span buttons show +-2 kHz, +-5 kHz, +-12 kHz
+  (default) or "Full" (36 kHz below the dial to 12 kHz above) around the dial. The
+  amber line is where a signal on the dial frequency appears (in CW it is the CW
+  offset above the dial); the lighter band is the receive passband. Click a signal to
+  tune to it. This needs the `sounddevice` package and the QMX recording device at
+  2 channels, 48000 Hz.
 - Keyer speed: - and + buttons change it one WPM at a time (`KS`; 5 to 60 WPM, the
   panel's own limit). The radio's receive filter width (`FW`) is shown beside it,
   read only. The CW passband is changed in the Terminal tab.
 - "Allow transmit" must be ticked before the TX button works. Leaving the tab,
   closing the window or unticking it sends RX.
-- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX`, `RX`, `MU` and `MM` sets of the CW passband and CW center.
+- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX`, `RX`, `MU`, `Q9 0;`, `Q9 1;` and `MM` sets of the CW passband and CW center.
 - The Panel tab holds the serial port only while it is shown. Choosing the
   Terminal or Radio tab releases the port so they can use it.
 
