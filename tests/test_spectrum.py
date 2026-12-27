@@ -175,6 +175,19 @@ class DisplayTests(unittest.TestCase):
         img = d.step([], 7_000_000, sp.MODE_CW, 300, 700, 700)
         self.assertEqual(img.shape, (140, 320, 3))
 
+    def test_labels_read_the_signals_frequency_also_in_cw(self):
+        d = self.make()
+        def label_at_dial(mode):
+            x = d.dial_column(mode, 700)
+            return min(d.ticks(10_000_000, mode, 700), key=lambda m: abs(m[0] - x))
+        self.assertEqual(label_at_dial(sp.MODE_USB)[1], "10000.0")
+        x, label = label_at_dial(sp.MODE_CW)               # WWV on the dial in CW: label 10000.0 at the amber line
+        self.assertEqual(label, "10000.0")
+        self.assertAlmostEqual(x, d.dial_column(sp.MODE_CW, 700), delta=0.5)
+        x, label = label_at_dial(sp.MODE_CWR)
+        self.assertEqual(label, "10000.0")
+        self.assertAlmostEqual(x, d.dial_column(sp.MODE_CWR, 700), delta=0.5)
+
     def test_dial_column_follows_the_cw_offset(self):
         d = self.make()
         self.assertAlmostEqual(d.dial_column(sp.MODE_USB, 700), 160, delta=0.5)
