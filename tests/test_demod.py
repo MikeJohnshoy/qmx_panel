@@ -176,9 +176,20 @@ class StreamTests(unittest.TestCase):
 
     def test_volume_is_applied_separately(self):
         d = make(MODE_USB, 2500, gain_db=20)
+        d.configure(use_agc=True)
+        d.agc.gain = 1.0
+        d.agc.process = lambda a: a                          # the AGC left out of this check
         raw = run(d, carrier(DIAL_HZ + 1000))
         loud = d.volume(raw)
         self.assertAlmostEqual(level(loud) / level(raw), 10.0, delta=0.2)    # the audio TCI clients get is the raw one
+
+    def test_with_the_agc_off_the_volume_is_the_gain_for_every_listener(self):
+        quiet = carrier(DIAL_HZ + 1000) * 0.001
+        d = make(MODE_USB, 2500, gain_db=40)
+        d.configure(use_agc=False)
+        out = run(d, quiet)
+        self.assertAlmostEqual(level(out) / level(run(make(MODE_USB, 2500, gain_db=0), quiet)), 100.0, delta=2.0)
+        self.assertEqual(float(np.max(np.abs(d.volume(out) - out))), 0.0)   # the speakers add no second gain
 
     def test_output_never_clips_past_full_scale(self):
         d = make(MODE_USB, 2500, gain_db=60)
