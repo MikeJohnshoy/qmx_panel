@@ -18,6 +18,7 @@ WIDTH = 640
 TRACE_H = 110
 FALL_H = 150
 STALE_S = 1.0                            # no frames for this long: say so
+RETRY_S = 2.5                            # wait this long before asking the radio or the capture again
 
 
 class PanadapterView(ttk.Frame):
@@ -31,6 +32,7 @@ class PanadapterView(ttk.Frame):
         self.msg = tk.StringVar(value="")
         self.hover = tk.StringVar(value="")
         self.last_frame = 0.0
+        self.last_retry = 0.0
         mono = theme.pick_family(theme.MONO_FAMILIES, "TkFixedFont")
 
         bar = ttk.Frame(self)
@@ -74,6 +76,7 @@ class PanadapterView(ttk.Frame):
         self.link.set_iq(True)
         self.display.clear()
         self.last_frame = time.monotonic()
+        self.last_retry = time.monotonic()
         self.msg.set("I/Q mode on")
 
     def turn_off(self):
@@ -143,6 +146,9 @@ class PanadapterView(ttk.Frame):
         if not st.iq:
             frames = []                  # audio mode: the channels are not I and Q
             self.msg.set("waiting for the radio to switch to I/Q mode")
+            if st.iq is False and now - self.last_retry > RETRY_S:
+                self.last_retry = now    # the radio left I/Q mode (a menu reload does): ask again
+                self.link.set_iq(True)
         elif frames:
             self.last_frame = now
             peak = self.capture.peak
@@ -150,6 +156,13 @@ class PanadapterView(ttk.Frame):
                          + ("   TOO STRONG: lower the RF gain" if peak > 0.95 else ""))
         elif now - self.last_frame > STALE_S:
             self.msg.set("no I/Q data from the radio's sound card")
+            if now - self.last_frame > 2 * STALE_S and now - self.last_retry > RETRY_S:
+                self.last_retry = now    # the stream may have stopped when the radio reloaded: reopen it
+                self.capture.stop()
+                try:
+                    self.capture.start()
+                except IqError as e:
+                    self.msg.set(str(e))
         img = self.display.step(frames, st.freq, st.mode, st.width_hz, st.cw_center, st.cw_offset)
         self.photo.configure(data=spectrum.ppm(img))
         self._decorate(st)
