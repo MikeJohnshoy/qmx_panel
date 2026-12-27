@@ -11,6 +11,7 @@ from typing import Optional
 
 import serial
 
+from . import filters
 from .radio import Cat
 from .bands import MAX_HZ, MIN_HZ
 
@@ -19,7 +20,10 @@ from .bands import MAX_HZ, MIN_HZ
 # which transmits.
 MODES = {1: "LSB", 2: "USB", 3: "CW", 5: "AM", 6: "DIGI", 7: "CWR"}
 WPM_MIN, WPM_MAX = 5, 60          # the panel offers these; the radio's own limits are not documented
-ALLOWED = re.compile(r"(FA\d{11}|MD[123567]|KS\d{3}|BU|BD|TX|RX);")      # used with fullmatch
+# The MM commands set only the CW passband and CW center; MU applies them.
+ALLOWED = re.compile(r"(FA\d{11}|MD[123567]|KS\d{3}|BU|BD|TX|RX|MU"
+                     r"|MMCW\|CW passband=(?:50|100|150|200|250|300|400|500)"
+                     r"|MMCW\|CW center=\d{3});")                             # used with fullmatch
 
 _FA = re.compile(r"^FA(\d{11});$")
 _MD = re.compile(r"^MD(\d);$")
@@ -27,6 +31,7 @@ _TQ = re.compile(r"^TQ([01]);$")
 _SM = re.compile(r"^SM(-?\d+);$")
 _KS = re.compile(r"^KS(\d{3});$")
 _FW = re.compile(r"^FW(\d{4});$")
+_MM = re.compile(r"^MM(\d+);$")
 _PC = re.compile(r"^PC(\d+);$")
 _SW = re.compile(r"^SW(\d+);$")
 
@@ -44,6 +49,8 @@ class Status:
     sm_raw: str = ""                    # the reply as received
     power_w: Optional[float] = None     # only while transmitting
     swr: Optional[float] = None
+    cw_passband: Optional[int] = None   # the CW filter's width, MM
+    cw_center: Optional[int] = None     # and its center
     wpm: Optional[int] = None           # keyer speed, KS
     width_hz: Optional[int] = None      # receive filter width, FW (the radio's own, read only)
     stamp: float = 0.0
@@ -63,6 +70,8 @@ class RadioLink:
         self._status = Status()
         self._queue = []
         self._pending_fa = None
+        self._filter_due = True              # read the CW filter at the next poll
+        self._cycle = 0
         self._stop = threading.Event()
         self._thread = None
 
@@ -116,6 +125,19 @@ class RadioLink:
             raise ValueError(f"{wpm} WPM is outside {WPM_MIN} to {WPM_MAX}")
         self.send(f"KS{wpm:03d};")
 
+    def set_cw_filter(self, passband, center):
+        """Set the CW passband, then the center (the radio's list of centers
+        depends on the passband), each applied with MU."""
+        if not filters.valid(passband, center):
+            raise ValueError(f"the QMX+ has no {passband} Hz CW filter centered on {center} Hz")
+        cmds = []
+        if passband != self.status().cw_passband:
+            cmds += [f"MMCW|CW passband={passband};", "MU;"]
+        cmds += [f"MMCW|CW center={center};", "MU;"]
+        for cmd in cmds:
+            self.send(cmd)
+        self._filter_due = True
+
     def set_tx(self, on):
         self.send("TX;" if on else "RX;")
 
@@ -131,6 +153,13 @@ class RadioLink:
     def _ask(self, cat, cmd):
         """Query; the answer is logged when it differs from the last one."""
         reply = cat.query(cmd, 0.3)
+        if self._last.get(cmd) != reply:
+            self._last[cmd] = reply
+            self._log(f"{cmd} -> {reply!r}")
+        return reply
+
+    def _ask_mm(self, cat, cmd):
+        reply = cat.ask_mm(cmd)
         if self._last.get(cmd) != reply:
             self._last[cmd] = reply
             self._log(f"{cmd} -> {reply!r}")
@@ -209,6 +238,14 @@ class RadioLink:
         if fa is not None:
             self._sent(cat, f"FA{fa:011d};")
             time.sleep(0.03)
+        self._cycle += 1
+        if self._filter_due or self._cycle % 10 == 0:
+            self._filter_due = False
+            time.sleep(0.05)
+            band = _num(_MM, self._ask_mm(cat, "MMCW|CW passband;"))
+            center = _num(_MM, self._ask_mm(cat, "MMCW|CW center;"))
+            self._set_status(cw_passband=None if band is None else int(band),
+                             cw_center=None if center is None else int(center))
         misses = 0
         freq = _num(_FA, self._ask(cat, "FA;"))
         misses += freq is None

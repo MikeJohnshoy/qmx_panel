@@ -4,7 +4,8 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
-from . import theme
+from . import filters, theme
+from .filter_map import FilterMap
 from .bands import BANDS, band_ft8, band_of, format_frequency, parse_frequency
 from .link import MODES
 
@@ -95,8 +96,15 @@ class PanelView(ttk.Frame):
         ttk.Label(cw, text="Filter width", style="Muted.TLabel").pack(side="left", padx=(24, 6))
         self.width_lbl = ttk.Label(cw, text="-", font=(mono, 13))
         self.width_lbl.pack(side="left")
-        ttk.Label(cw, text="(the radio's own; change CW passband in the Terminal tab)",
-                  style="Muted.TLabel").pack(side="left", padx=8)
+        ttk.Label(cw, text="(the radio's own)", style="Muted.TLabel").pack(side="left", padx=8)
+
+        fm = ttk.Frame(self)
+        fm.pack(fill="x", padx=12, pady=4)
+        ttk.Label(fm, text="CW filter: passband (Hz) down, center (Hz) across").pack(anchor="w")
+        self.filter_map = FilterMap(fm, self.pick_filter, font=(mono, 9))
+        self.filter_map.pack(anchor="w", pady=2)
+        self.filter_lbl = ttk.Label(fm, text="-", font=(mono, 13))
+        self.filter_lbl.pack(anchor="w")
 
         meters = ttk.Frame(self)
         meters.pack(fill="x", padx=12, pady=8)
@@ -182,6 +190,12 @@ class PanelView(ttk.Frame):
         self.target = hz
         self.freq_lbl.config(text=format_frequency(hz))
 
+    def pick_filter(self, passband, center):
+        try:
+            self.link.set_cw_filter(passband, center)
+        except ValueError as e:
+            self.note(str(e))
+
     def wpm_step(self, delta):
         wpm = self.link.status().wpm
         if wpm is None:
@@ -235,6 +249,9 @@ class PanelView(ttk.Frame):
             self._mark(b, code == st.mode)
         for name, b in self.band_btns.items():
             self._mark(b, name == band)
+        self.filter_map.set_current(st.cw_passband, st.cw_center)
+        self.filter_lbl.config(text="-" if not (st.cw_passband and st.cw_center)
+                               else f"{st.cw_passband} Hz centered on {st.cw_center} Hz")
         self.wpm_lbl.config(text="- WPM" if st.wpm is None else f"{st.wpm} WPM")
         self.width_lbl.config(text="-" if st.width_hz is None else f"{st.width_hz} Hz")
         self.state_lbl.config(text="TX" if st.tx else "RX" if st.tx is not None else "",

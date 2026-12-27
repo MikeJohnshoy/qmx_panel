@@ -62,6 +62,20 @@ class Cat:
                     return reply + ";"
         return None
 
+    def ask_mm(self, cmd, timeout=0.5):
+        """Send an MM query and return its reply (starting 'MM', ending ';'), or
+        None. The radio may print screen-control text around it; that is skipped."""
+        self.ser.reset_input_buffer()
+        self.send(cmd)
+        buf, end = "", time.monotonic() + timeout
+        while time.monotonic() < end:
+            n = getattr(self.ser, "in_waiting", 0) or 1
+            buf += self.ser.read(n).decode("ascii", "replace")
+            i = buf.find("MM")
+            if i >= 0 and ";" in buf[i:]:
+                return buf[i:].split(";", 1)[0] + ";"
+        return None
+
     def alive(self):
         """A lone ';' first ends whatever partial command the radio's parser
         holds (probe bytes sent earlier), so ID; is read as a command."""
