@@ -174,13 +174,15 @@ class StreamTests(unittest.TestCase):
         self.assertEqual(a.dtype, np.float32)
         self.assertEqual(len(a), len(z))
 
-    def test_gain(self):
-        a = level(run(make(MODE_USB, 2500, gain_db=0), carrier(DIAL_HZ + 1000)))
-        b = level(run(make(MODE_USB, 2500, gain_db=20), carrier(DIAL_HZ + 1000)))
-        self.assertAlmostEqual(b / a, 10.0, delta=0.2)
+    def test_volume_is_applied_separately(self):
+        d = make(MODE_USB, 2500, gain_db=20)
+        raw = run(d, carrier(DIAL_HZ + 1000))
+        loud = d.volume(raw)
+        self.assertAlmostEqual(level(loud) / level(raw), 10.0, delta=0.2)    # the audio TCI clients get is the raw one
 
     def test_output_never_clips_past_full_scale(self):
-        out = run(make(MODE_USB, 2500, gain_db=60), carrier(DIAL_HZ + 1000))
+        d = make(MODE_USB, 2500, gain_db=60)
+        out = d.volume(run(d, carrier(DIAL_HZ + 1000)))
         self.assertLessEqual(float(np.max(np.abs(out))), 1.0)
 
 

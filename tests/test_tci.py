@@ -84,21 +84,42 @@ class Client:
         out, self.buf = self.buf[:n], self.buf[n:]
         return out
 
+    def send_binary(self, data):
+        mask = os.urandom(4)
+        n = len(data)
+        head = bytes([0x82, 0x80 | 126]) + struct.pack("!H", n) if n >= 126 else bytes([0x82, 0x80 | n])
+        self.sock.sendall(head + mask + bytes(b ^ mask[i & 3] for i, b in enumerate(data)))
+
     def read(self):
+        """(opcode, text) for a text frame, (opcode, bytes) for a binary one."""
         b0, b1 = self._need(2)
         n = b1 & 0x7F
         if n == 126:
             n = struct.unpack("!H", self._need(2))[0]
-        return b0 & 0x0F, self._need(n).decode()
+        data = self._need(n)
+        return b0 & 0x0F, data.decode() if b0 & 0x0F == 1 else data
 
     def until(self, wanted, limit=80):
         seen = []
         for _ in range(limit):
             op, text = self.read()
+            if op != 1:
+                continue                                  # binary audio frames are not messages
             seen.append(text)
             if text == wanted:
                 return seen
         raise AssertionError(f"{wanted!r} not seen in {seen}")
+
+    def binary(self, kind, limit=400):
+        """The next binary frame of this TCI type, as (header dict, payload)."""
+        from qmx_panel.tci_audio import parse_header
+        for _ in range(limit):
+            op, data = self.read()
+            if op == 2:
+                h = parse_header(data)
+                if h and h["type"] == kind:
+                    return h, data[64:]
+        raise AssertionError(f"no binary frame of type {kind}")
 
     def close(self):
         self.sock.close()
