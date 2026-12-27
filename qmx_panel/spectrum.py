@@ -17,10 +17,13 @@ RATE = 48000
 DIAL_HZ = 12000            # the dial's place in the baseband, Hz above its center
 NFFT = 4096                # 11.7 Hz per bin
 
-# Views: (lowest, highest) Hz relative to the dial. Each lies inside the capture.
+# Views: (lowest, highest) Hz around the marker (where a signal on the dial
+# appears). Each lies inside the capture when the marker is on the dial.
 VIEWS = {"2 kHz": (-2000, 2000), "5 kHz": (-5000, 5000),
          "12 kHz": (-12000, 12000), "Full": (-36000, 12000)}
 DEFAULT_VIEW = "12 kHz"
+CAPTURE_LOW = -36000       # the capture's edges, Hz from the dial
+CAPTURE_HIGH = 12000
 MAX_ROWS = 4               # waterfall rows added per redraw, at most (one per frame, 23 a second)
 
 MODE_LSB, MODE_USB, MODE_CW, MODE_AM, MODE_DIGI, MODE_CWR = 1, 2, 3, 5, 6, 7
@@ -230,11 +233,21 @@ class Display:
         self.level = AutoLevel()
         self.fall = Waterfall(width, fall_height)
         self.trace = None                      # the smoothed levels, one per column
-        self.dial_hz = None                    # the dial the waterfall was recorded at
+        self.seen = None                       # the dial and span the waterfall was recorded at
 
-    @property
-    def span(self):
-        return view_range(self.view)
+    def span_for(self, mode, cw_offset_hz):
+        """(low, high) Hz from the dial that the display shows. The view is
+        centered on the marker, where a signal on the dial frequency appears, so
+        signals stay put when the mode changes. Where that would reach beyond the
+        capture (CAPTURE_LOW to CAPTURE_HIGH) the view slides back inside it."""
+        lo, hi = view_range(self.view)
+        shift = tune_shift(mode, cw_offset_hz)
+        lo, hi = lo + shift, hi + shift
+        if hi > CAPTURE_HIGH:
+            lo, hi = lo - (hi - CAPTURE_HIGH), CAPTURE_HIGH
+        if lo < CAPTURE_LOW:
+            lo, hi = CAPTURE_LOW, hi + (CAPTURE_LOW - lo)
+        return lo, hi
 
     def set_view(self, name):
         view_range(name)
@@ -248,11 +261,11 @@ class Display:
 
     def step(self, frames, dial_hz, mode, width_hz, pitch_hz, cw_offset_hz, smoothing=0.5):
         """Add a waterfall row for each new frame and draw. The waterfall restarts
-        when the dial moves."""
-        if dial_hz != self.dial_hz:
-            self.dial_hz = dial_hz
+        when the dial moves or the view slides."""
+        lo, hi = self.span_for(mode, cw_offset_hz)
+        if (dial_hz, lo, hi) != self.seen:
+            self.seen = (dial_hz, lo, hi)
             self.fall.clear()
-        lo, hi = self.span
         for frame in frames[-MAX_ROWS:]:
             levels = self.level.levels(to_pixels(frame, lo, hi, self.width))
             self.trace = levels if self.trace is None else smoothing * self.trace + (1 - smoothing) * levels
@@ -265,15 +278,16 @@ class Display:
 
     def dial_column(self, mode, cw_offset_hz):
         """The column where a signal on the dial frequency appears."""
-        lo, hi = self.span
+        lo, hi = self.span_for(mode, cw_offset_hz)
         return axis_to_pixel(tune_shift(mode, cw_offset_hz), self.width, lo, hi)
 
-    def axis_at(self, x):
-        lo, hi = self.span
+    def axis_at(self, x, mode, cw_offset_hz):
+        """Hz from the dial at pixel column x."""
+        lo, hi = self.span_for(mode, cw_offset_hz)
         return pixel_to_axis(x, self.width, lo, hi)
 
     def ticks(self, dial_hz, mode, cw_offset_hz):
         """Frequency marks for the signals shown: a signal on the dial frequency
         is labelled with the dial frequency, in CW too."""
-        lo, hi = self.span
+        lo, hi = self.span_for(mode, cw_offset_hz)
         return ticks(dial_hz - tune_shift(mode, cw_offset_hz), lo, hi, self.width)

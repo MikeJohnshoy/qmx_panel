@@ -107,7 +107,7 @@ class PanadapterView(ttk.Frame):
 
     # ---- mouse
     def _axis_dial(self, x, st):
-        axis = self.display.axis_at(x)
+        axis = self.display.axis_at(x, st.mode, st.cw_offset)
         return spectrum.click_to_dial(st.freq, axis, st.mode, st.cw_offset)
 
     def _click(self, e):
