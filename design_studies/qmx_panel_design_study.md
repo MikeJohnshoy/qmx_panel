@@ -163,12 +163,16 @@ the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
   the baseband center, so the capture covers the dial minus 36 kHz to the dial plus
   12 kHz. A 4096-point Hann FFT every 2048 samples (11.7 Hz bins, 23 frames a
   second); level in dB below a full-scale complex tone.
-- **Views** (Hz around the dial): 2 kHz (+-2000), 5 kHz (+-5000), 12 kHz
-  (+-12000, the widest symmetrical view and the default) and Full (-36000 to
-  +12000). The frequency axis always runs upward to the right; it is not flipped
-  for LSB. The shaded passband is drawn from the radio's `FW` width: USB and DIGI
-  above the dial, LSB below, AM both sides, CW and CWR centered on the CW center
-  above or below the dial.
+- **Views** (Hz around the marker, the place where a signal on the dial frequency
+  appears): 2 kHz (+-2000), 5 kHz (+-5000), 12 kHz (+-12000, the widest symmetrical
+  view and the default) and Full (-36000 to +12000). The view is centered on the
+  marker in every mode (decided 2026-12-27), so signals stay put when the mode
+  changes; at the capture's edge the view slides back inside it, so the 12 kHz and
+  Full views do not move in CW (the marker sits right of center) and the 12 kHz view
+  in CWR is centered. The frequency axis always runs upward to the right; it is
+  not flipped for LSB. The shaded passband is drawn from the radio's `FW` width: USB
+  and DIGI above the dial, LSB below, AM both sides, CW and CWR centered on the CW
+  center above or below the dial.
 - **CW offset:** a carrier on the dial appears at the CW offset above the dial in CW
   (measured, +12.7 kHz in the baseband) and, by the same rule, below it in CWR
   (not yet measured). The amber marker, the passband and click-to-tune use the
