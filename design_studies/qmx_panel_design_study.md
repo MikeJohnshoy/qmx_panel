@@ -101,6 +101,46 @@ Controls from rigctl_panel that probably do not carry over:
 - **SPOT, AGC speed, NR, a continuous passband slider:** the QMX+ has none.
 - **XIT:** no CAT command found. It could be imitated by moving `FA` on transmit.
 
+## 4a. CW filters
+
+The QMX+ has two CW filters (300 Hz and 500 Hz wide, each with its own list of
+centers) that can be cascaded. The 54 valid passband and center pairs (passbands
+None, 50, 100, 150, 200, 250, 300, 400 and 500 Hz) are:
+
+| Passband | Centers (Hz) |
+|---|---|
+| 50 | 625, 675, 725, 775, 825 |
+| 100 | 600, 650, 700, 750, 800, 850 |
+| 150 | 575, 625, 675, 725, 775, 825, 875 |
+| 200 | 550, 600, 650, 700, 750, 800, 850, 900 |
+| 250 | 525, 575, 625, 675, 725, 775, 825, 875, 925 |
+| 300 | 500, 550, 600, 650, 700, 750, 800, 850, 900, 950 |
+| 400 | 600, 700, 800, 900 |
+| 500 | 550, 650, 750, 850, 950 |
+
+Changing the passband keeps the center if it is valid for the new passband;
+otherwise the radio chooses the nearest valid one, alternating up and down. With
+Auto-offset/tone YES, CW offset and sidetone follow the center. A change takes
+effect at once. The radio's filters act on its own audio path (headphones), not on
+the I/Q data.
+
+Decisions:
+- The Panel shows a **filter map**: passbands as rows, centers across, a dot at
+  each valid pair, the current one highlighted, "Choose filters" exclusions greyed.
+  A click sets the passband, then the center (the center list depends on the
+  passband), then reads back the center, which the radio may have moved.
+- The I/Q demodulator is not bound to the QMX's rules. By default its filter
+  follows the radio's passband and center, so the headphones and the PC sound the
+  same. A "free" switch lets the software filter differ (any width, any center),
+  for example 3 kHz for FT8. One control, not two (2026-12-27).
+- The setting route is to be chosen after `qmx_bench.py --mm-set`. The 1_05_000 CAT
+  manual documents an `MM` command that reads and sets menu rows over CAT
+  (`MMCW|CW center;`, `MMCW|CW center=650;`, `MU;` to apply when MM Effect is On
+  demand), which would replace the slow terminal edit and the mode switch. It is
+  untried on the radio (firmware 1_04_010). If it works, the panel allows only
+  `MMCW|CW passband=...;`, `MMCW|CW center=...;` and `MU;`, and the Radio tab could
+  read menus the same way.
+
 ## 5. TCI
 
 - Server on port 50001, localhost by default (`--tci-bind` changes it). Python
