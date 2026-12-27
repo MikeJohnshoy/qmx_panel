@@ -24,6 +24,8 @@ class FakeQMX:
     def __init__(self, firmware="1_04_010"):
         self.pend = b""
         self.state = {"FA": "00007041910", "MD": "3", "Q9": "1", "TQ": "0", "SM": "0123", "KS": "012"}
+        self.mm = {"cw|cw passband": "300", "cw|cw center": "700"}   # menu rows by lower-case path
+        self.mm_sets = []                  # (path, value) from MM sets
         self.cat_log = []                  # every CAT command received
         self.tree = json.loads(DATA.read_text())["root"]
         self.fw = firmware
@@ -81,6 +83,15 @@ class FakeQMX:
         elif c == "FW": r = "FW" + {"3": "0300", "6": "3200"}.get(self.state["MD"], "2500")
         elif c == "PC": r = "PC56" if self.state["TQ"] == "1" else "PC00"
         elif c == "SW": r = "SW111" if self.state["TQ"] == "1" else "SW"
+        elif c == "MU": pass
+        elif c.startswith("MM") and "=" in c:
+            path, value = c[2:].split("=", 1)
+            self.mm_sets.append((path, value))
+            self.mm[path.lower()] = value
+            self.out += b"\x1b[1;"                 # the radio repaints its screen when a menu value changes
+        elif c.startswith("MM"):
+            v = self.mm.get(c[2:].lower())
+            r = "?" if v is None else "MM" + v
         elif c in self.state: r = c + self.state[c]
         elif c.startswith("Q9 "): self.state["Q9"] = c[3]
         elif c[:2] in ("FA", "MD", "KS"): self.state[c[:2]] = c[2:]

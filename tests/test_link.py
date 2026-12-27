@@ -140,6 +140,32 @@ class LinkTests(unittest.TestCase):
         self.assertFalse(ALLOWED.fullmatch("KS18;"))
         self.assertFalse(ALLOWED.fullmatch("KS018\n;"))
 
+    def test_cw_filter_is_read_and_set_through_mm(self):
+        f = Fake()
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().cw_passband == 300))
+            self.assertEqual(link.status().cw_center, 700)
+            link.set_cw_filter(150, 575)
+            f.mm["cw|cw passband"] = "150"
+            self.assertTrue(wait_for(lambda: (link.status().cw_passband, link.status().cw_center) == (150, 575)))
+            link.set_cw_filter(150, 625)
+            self.assertTrue(wait_for(lambda: link.status().cw_center == 625))
+        finally:
+            link.stop()
+        self.assertEqual(f.mm_sets, [("CW|CW passband", "150"), ("CW|CW center", "575"), ("CW|CW center", "625")])
+        self.assertEqual(f.cat_log.count("MU"), 3)
+        for bad in ((150, 600), (175, 575), (300, 1000), (0, 0)):
+            with self.assertRaises(ValueError):
+                link.set_cw_filter(*bad)
+
+    def test_only_the_filter_rows_may_be_set_through_mm(self):
+        for ok in ("MMCW|CW passband=200;", "MMCW|CW center=675;", "MU;"):
+            self.assertTrue(ALLOWED.fullmatch(ok), ok)
+        for bad in ("MMCW|CW passband=None;", "MMCW|CW center=67;", "MMSystem config|TCXO frequency=1;",
+                    "MMCW|Auto-offset/tone=NO;", "MMCW|CW center=675;\n", "MM;", "MMCW|CW passband=2000;"):
+            self.assertFalse(ALLOWED.fullmatch(bad), bad)
+
     def test_the_cat_log_shows_commands_and_changed_answers(self):
         import tempfile
         path = Path(tempfile.mkdtemp()) / "cat.log"
