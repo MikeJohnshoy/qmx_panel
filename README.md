@@ -114,6 +114,10 @@ password, so use a trusted network only).
   you can hear, such as WWV on 10000 kHz.
 - `--tx` adds the transmit tests. **Connect a dummy load first.** The script
   asks you to confirm.
+- `--mm` sends only Menu Manager (`MM`) queries for the CW filter rows, MM Effect and
+  Choose filters. `--mm-set` also sets CW center and CW passband through `MM` and
+  puts them back, after you type SET (receive settings only; it prints what to set
+  by hand if a restore fails).
 - `--readings` sends only queries (`FW`, `KS`, `RT`, `TR`, `AG`, `RG`, `SM`, `IF`, `BN`,
   `SS`, `ID`) in CW, Digi and USB mode and logs the answers. It never transmits.
 - `--tx-only` runs just the transmit tests, so the dummy load can stay on. The
