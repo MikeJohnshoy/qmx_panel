@@ -361,7 +361,7 @@ def test_menu_manager(cat):
         timed(cat, cmd)
     for i in range(8):
         timed(cat, f"MMCW|Choose filters|{i};")
-    for n in range(0, 8):
+    for n in list(range(0, 8)) + [19, 25, 42]:
         timed(cat, f"ML{n};")
 
 
@@ -385,7 +385,8 @@ def test_menu_manager_set(cat):
 
     def show(label):
         say(f"  {label}:")
-        for cmd in ("MMCW|CW passband;", "MMCW|CW center;", "MMCW|CW offset;", "MMCW|Sidetone freq.;"):
+        for cmd in ("MMCW|CW passband;", "MMCW|CW center;", "MMCW|CW offset;", "MMCW|Sidetone freq.;",
+                    "FW;", "ML25;"):
             timed(cat, cmd)
 
     try:
@@ -402,8 +403,13 @@ def test_menu_manager_set(cat):
         other_band = "200" if band != "200" else "300"
         say(f"  set passband {band} -> {other_band}:")
         timed(cat, f"MMCW|CW passband={other_band};")
+        show("before MU")
         timed(cat, "MU;")
         show("after passband change and MU")
+        say("  set passband 250 (its centers are 525, 575, ... so a center such as 700 is not valid):")
+        timed(cat, "MMCW|CW passband=250;")
+        timed(cat, "MU;")
+        show("after passband 250")
     finally:
         say("  restoring:")
         timed(cat, f"MMCW|CW passband={band};")
