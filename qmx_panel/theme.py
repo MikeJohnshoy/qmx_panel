@@ -50,6 +50,14 @@ def setup_style(root):
     s.map("TButton", background=[("active", TILE_HI), ("disabled", PANEL)])
     s.configure("Meter.Horizontal.TProgressbar", troughcolor=INSET, background=ACCENT,
                 bordercolor=INSET, lightcolor=ACCENT, darkcolor=ACCENT)
+    s.configure("TCombobox", fieldbackground=TILE, background=TILE, foreground=TEXT,
+                arrowcolor=TEXT, selectbackground=TILE, selectforeground=TEXT)
+    s.map("TCombobox", fieldbackground=[("readonly", TILE)], foreground=[("readonly", TEXT)],
+          selectbackground=[("readonly", TILE)], selectforeground=[("readonly", TEXT)])
+    win_opts = s.master
+    win_opts.option_add("*TCombobox*Listbox.background", PANEL)
+    win_opts.option_add("*TCombobox*Listbox.foreground", TEXT)
+    win_opts.option_add("*TCombobox*Listbox.selectBackground", ACCENT)
     s.configure("On.TButton", background=ACCENT, foreground=ACCENT_INK)
     s.map("On.TButton", background=[("active", ACCENT), ("disabled", PANEL)])
     s.configure("TNotebook", background=GROUND, borderwidth=0)

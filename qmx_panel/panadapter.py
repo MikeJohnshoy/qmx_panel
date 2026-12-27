@@ -9,7 +9,9 @@ from tkinter import ttk
 import numpy as np
 
 from . import spectrum, theme
+from .audio_out import AudioOut, default_output, output_devices
 from .bands import format_frequency
+from .demod import Demodulator
 from .iq import IqCapture, IqError
 
 TICK_MS = 60
@@ -17,6 +19,11 @@ LABEL_H = 16
 WIDTH = 640
 TRACE_H = 110
 FALL_H = 150
+def _sd():
+    from .iq import _sounddevice
+    return _sounddevice()
+
+
 STALE_S = 1.0                            # no frames for this long: say so
 RETRY_S = 2.5                            # wait this long before asking the radio or the capture again
 
@@ -28,6 +35,16 @@ class PanadapterView(ttk.Frame):
         self.tune = tune                 # called with a dial frequency in Hz
         self.capture = capture or IqCapture()
         self.display = spectrum.Display(WIDTH, TRACE_H, FALL_H)
+        self.demod = Demodulator()
+        self.audio = AudioOut()
+        self.listen = tk.BooleanVar(value=False)
+        self.agc = tk.BooleanVar(value=True)
+        self.volume = tk.DoubleVar(value=0.0)
+        self.own = tk.BooleanVar(value=False)
+        self.own_low = tk.StringVar(value="300")
+        self.own_high = tk.StringVar(value="3000")
+        self.out_name = tk.StringVar(value="")
+        self.out_devices = []                # [(index, name)]
         self.on = tk.BooleanVar(value=False)
         self.msg = tk.StringVar(value="")
         self.hover = tk.StringVar(value="")
@@ -46,6 +63,26 @@ class PanadapterView(ttk.Frame):
             b.pack(side="left", padx=2)
             self.view_btns[name] = b
         ttk.Label(bar, textvariable=self.hover, font=(mono, 12)).pack(side="right")
+
+        ear = ttk.Frame(self)
+        ear.pack(fill="x", pady=(4, 0))
+        ttk.Checkbutton(ear, text="Listen (from I/Q)", variable=self.listen,
+                        command=self._listen_changed).pack(side="left")
+        ttk.Label(ear, text="volume", style="Muted.TLabel").pack(side="left", padx=(12, 2))
+        ttk.Scale(ear, from_=-20, to=60, variable=self.volume, length=110).pack(side="left")
+        ttk.Checkbutton(ear, text="AGC", variable=self.agc).pack(side="left", padx=8)
+        self.out_box = ttk.Combobox(ear, textvariable=self.out_name, state="readonly", width=26)
+        self.out_box.pack(side="left", padx=4)
+        self.out_box.bind("<<ComboboxSelected>>", lambda _e: self._listen_changed())
+        self.out_box.bind("<Button-1>", lambda _e: self._load_devices())
+        own = ttk.Frame(self)
+        own.pack(fill="x")
+        ttk.Checkbutton(own, text="Own filter", variable=self.own).pack(side="left")
+        ttk.Entry(own, textvariable=self.own_low, width=6).pack(side="left", padx=(8, 2))
+        ttk.Label(own, text="to", style="Muted.TLabel").pack(side="left")
+        ttk.Entry(own, textvariable=self.own_high, width=6).pack(side="left", padx=2)
+        ttk.Label(own, text="Hz of audio, instead of the radio's passband (for example 300 to 3000 for FT8)",
+                  style="Muted.TLabel").pack(side="left", padx=6)
 
         self.canvas = tk.Canvas(self, width=WIDTH, height=LABEL_H + TRACE_H + FALL_H,
                                 bg=theme.INSET, highlightthickness=0)
@@ -80,6 +117,7 @@ class PanadapterView(ttk.Frame):
         self.msg.set("I/Q mode on")
 
     def turn_off(self):
+        self._stop_listening()
         self.capture.stop()
         if self.link.running:
             self.link.set_iq(False)
@@ -90,10 +128,77 @@ class PanadapterView(ttk.Frame):
     def leave(self):
         """The Panel tab is no longer shown: the capture stops and the link,
         which the window stops next, puts the radio's USB audio back."""
+        self._stop_listening()
         self.capture.stop()
         self.on.set(False)
         self.msg.set("")
         self._blank()
+
+    # ---- listening
+    def _load_devices(self):
+        try:
+            sd = self.audio._sd or _sd()
+            self.out_devices = output_devices(sd)
+            if not self.out_name.get():
+                idx = default_output(sd)
+                names = dict(self.out_devices)
+                if idx in names:
+                    self.out_name.set(names[idx])
+                elif self.out_devices:
+                    self.out_name.set(self.out_devices[0][1])
+        except IqError as e:
+            self.out_devices = []
+            self.msg.set(str(e))
+        self.out_box["values"] = [n for _i, n in self.out_devices]
+
+    def _selected_device(self):
+        for i, n in self.out_devices:
+            if n == self.out_name.get():
+                return i
+        return None
+
+    def _listen_changed(self):
+        self._stop_listening(keep_tick=True)
+        if not self.listen.get():
+            return
+        if not self.on.get():
+            self.listen.set(False)
+            self.msg.set("tick I/Q panadapter first: the audio comes from the I/Q stream")
+            return
+        if not self.out_devices:
+            self._load_devices()
+        self.audio.device = self._selected_device()
+        try:
+            self.audio.start()
+        except IqError as e:
+            self.listen.set(False)
+            self.msg.set(str(e))
+            return
+        self.capture.sink = self._sink
+
+    def _stop_listening(self, keep_tick=False):
+        self.capture.sink = None
+        self.audio.stop()
+        if not keep_tick:
+            self.listen.set(False)
+
+    def _sink(self, block):
+        self.audio.write(self.demod.process(block))
+
+    def _own_filter(self):
+        """(low, high) from the Own filter boxes, or None when it is off or not valid."""
+        if not self.own.get():
+            return None
+        try:
+            lo, hi = float(self.own_low.get()), float(self.own_high.get())
+        except ValueError:
+            return None
+        return (lo, hi) if 0 <= lo < hi < 20000 else None
+
+    def _configure_demod(self, st):
+        self.demod.configure(mode=st.mode, width_hz=st.width_hz, center_hz=st.cw_center,
+                             free=self._own_filter(), mute=bool(st.tx),
+                             use_agc=self.agc.get(), gain_db=self.volume.get())
 
     def set_view(self, name):
         self.display.set_view(name)
@@ -143,6 +248,8 @@ class PanadapterView(ttk.Frame):
             return
         frames = self.capture.spectrum.take()
         now = time.monotonic()
+        if self.listen.get():
+            self._configure_demod(st)
         if not st.iq:
             frames = []                  # audio mode: the channels are not I and Q
             self.msg.set("waiting for the radio to switch to I/Q mode")

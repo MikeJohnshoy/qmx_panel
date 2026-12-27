@@ -53,6 +53,7 @@ class IqCapture:
         self.peak = 0.0                      # the largest sample in the latest block, 0 to 1
         self.dropped = 0                     # blocks the worker was too slow to take
         self.error = ""
+        self.sink = None                     # called with each block (n, 2) in the worker thread
 
     @property
     def running(self):
@@ -111,3 +112,9 @@ class IqCapture:
             except queue.Empty:
                 continue
             self.spectrum.feed(block)
+            sink = self.sink
+            if sink is not None:
+                try:
+                    sink(block)
+                except Exception as e:           # a faulty sink must not end the spectrum
+                    self.error = f"audio: {e}"
