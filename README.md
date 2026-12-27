@@ -8,8 +8,9 @@ band, mode, transmit state), a **Terminal** tab (the QMX's own terminal menus,
 in a window) and a **Radio** outline tab. The Panel tab works on a QMX+
 (frequency, mode, band, steps, keyer speed; transmit and the S-meter bar are untried).
 TCI control (frequency, mode, PTT, keyer speed) works with Log4OM and WSJT-X
-(untried: PTT). The I/Q panadapter is built and untried on the radio. There is no
-TCI audio yet.
+(untried: PTT). The I/Q panadapter and listening through the PC speakers work on a
+QMX+. TCI audio (receive to the client, transmit to the radio) is built and tested
+only against a fake radio and fake sound devices; it is untried with WSJT-X or JTDX.
 
 ## Panel tab
 
@@ -68,9 +69,21 @@ the program on `127.0.0.1:50001`, this computer only. `--tci-port N` changes the
 port (0 turns TCI off); `--tci-bind ADDRESS` changes where it listens (there is no
 password, so use a trusted network only).
 
-- **This version carries no audio.** Leave "Use TCI audio" off. For FT8, choose
-  the QMX's USB sound card in the program's own audio settings, with the radio in
-  audio mode (not I/Q).
+- **Audio:** turn on "Use TCI audio" in the client. The panel switches the radio
+  into I/Q mode when a client starts audio, demodulates it with the Panadapter's
+  filter (the radio's CW passband, or your own filter), and sends 48 kHz audio to
+  the client (the client may ask for 8, 12 or 24 kHz, 1 or 2 channels, int16/24/32
+  or float32). The client's transmit audio goes to the QMX's USB sound input at
+  full scale. The radio's own power setting sets the power.
+- **Auto TX audio level** (next to the TX button, on by default): the QMX+ in DIGI
+  keys its amplifier only when the audio peaks above about 80% of full scale. This
+  scales the client's audio so its peaks sit near full scale. Untick it to send the
+  client's level unchanged.
+- **Transmit audio and the transmitter** both need "Allow transmit" ticked. When a
+  client unkeys, the panel lets queued audio play (up to 1 s) before it sends RX.
+  Test transmit into a dummy load first.
+- **Not in audio mode:** with TCI audio on, the radio stays in I/Q mode, so the
+  panadapter is available. Its headphone audio stays normal.
 - **WSJT-X Improved or JTDX:** Settings, Radio: Rig "TCI Client RX1" (the exact
   name depends on the version), network server `127.0.0.1:50001`, PTT method CAT,
   Mode Data/Pkt (the program then selects DIGU, which is the QMX's DIGI mode).
