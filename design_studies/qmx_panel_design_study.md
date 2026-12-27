@@ -148,9 +148,40 @@ Decisions:
   lists 500 to 950 in 50 Hz steps, so it is not the list of valid centers; the
   panel uses the table above. The passband list (`ML19`) is None, 50, 100, 150,
   200, 250, 300, 400, 500. The "None" passband is not offered yet: its set syntax
-  is unknown. Whether a set of a center on an odd 25 Hz (such as 575) is accepted is
-  being checked with the filter map; the panel says so if the radio ends up on a
-  different filter than the one clicked.
+  is unknown. Centers on an odd 25 Hz are accepted: the 150 Hz and 250 Hz filters
+  were chosen from the map on the radio (2026-12-27). The panel says so if the radio
+  ends up on a different filter than the one clicked.
+
+## 4b. Panadapter
+
+Built on the I/Q stream (`Q9 1;`); the panel switches the radio's I/Q mode with a
+checkbox and puts the mode found at the start back when the Panel tab is left or
+the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
+`iq.py` the capture, `panadapter.py` the widget.
+
+- **Capture:** 48 ksps complex baseband (I left, Q right). The dial is 12 kHz above
+  the baseband center, so the capture covers the dial minus 36 kHz to the dial plus
+  12 kHz. A 4096-point Hann FFT every 2048 samples (11.7 Hz bins, 23 frames a
+  second); level in dB below a full-scale complex tone.
+- **Views** (Hz around the dial): 2 kHz (+-2000), 5 kHz (+-5000), 12 kHz
+  (+-12000, the widest symmetrical view and the default) and Full (-36000 to
+  +12000). The frequency axis always runs upward to the right; it is not flipped
+  for LSB. The shaded passband is drawn from the radio's `FW` width: USB and DIGI
+  above the dial, LSB below, AM both sides, CW and CWR centered on the CW center
+  above or below the dial.
+- **CW offset:** a carrier on the dial appears at the CW offset above the dial in CW
+  (measured, +12.7 kHz in the baseband) and, by the same rule, below it in CWR
+  (not yet measured). The amber marker, the passband and click-to-tune use the
+  radio's CW offset (`MMCW|CW offset;`). A click on a signal sets the dial so that
+  signal lands on the marker; in USB, LSB, DIGI and AM it sets the dial to the
+  clicked frequency (rounded to 10 Hz).
+- **Display:** the trace and waterfall share one image; the color scale follows the
+  median level (noise floor), slowly. The waterfall restarts when the dial or the
+  span changes. Peak level (dBFS) of the capture is shown, with a warning above
+  95% of full scale.
+- Open: the CWR sign and the CW offset rule on a second band; whether `RX outside
+  band` limits the capture near the band edges; zoomed views use 11.7 Hz bins
+  (a larger FFT for CW zoom may be wanted).
 
 ## 5. TCI
 
@@ -221,7 +252,7 @@ built and tested before the audio and TCI questions are answered. See
 | 7 | Audio pass-through to speakers | Receive audio is clean |
 | 8 | TCI control (built, untried on a client), then TCI audio | Log4OM follows the radio; an FT8 contact is made |
 | 9 | CW macros, typed text, decoded text | A CW contact is made from the panel |
-| 10 | I/Q mode: panadapter, demodulation, click to tune | FT8 and CW still work with it on |
+| 10 | I/Q mode: panadapter with click to tune (built, untried on the radio), then demodulation | FT8 and CW still work with it on |
 | Phase 2 | SSB voice | |
 
 ## 9. Bench questions
