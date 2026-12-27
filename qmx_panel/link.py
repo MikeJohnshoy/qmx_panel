@@ -21,7 +21,7 @@ from .bands import MAX_HZ, MIN_HZ
 MODES = {1: "LSB", 2: "USB", 3: "CW", 5: "AM", 6: "DIGI", 7: "CWR"}
 WPM_MIN, WPM_MAX = 5, 60          # the panel offers these; the radio's own limits are not documented
 # The MM commands set only the CW passband and CW center; MU applies them.
-ALLOWED = re.compile(r"(FA\d{11}|MD[123567]|KS\d{3}|BU|BD|TX|RX|MU"
+ALLOWED = re.compile(r"(FA\d{11}|MD[123567]|KS\d{3}|BU|BD|TX|RX|MU|Q9 [01]"
                      r"|MMCW\|CW passband=(?:50|100|150|200|250|300|400|500)"
                      r"|MMCW\|CW center=\d{3});")                             # used with fullmatch
 
@@ -31,6 +31,7 @@ _TQ = re.compile(r"^TQ([01]);$")
 _SM = re.compile(r"^SM(-?\d+);$")
 _KS = re.compile(r"^KS(\d{3});$")
 _FW = re.compile(r"^FW(\d{4});$")
+_Q9 = re.compile(r"^Q9([01]);$")
 _MM = re.compile(r"^MM(\d+);$")
 _PC = re.compile(r"^PC(\d+);$")
 _SW = re.compile(r"^SW(\d+);$")
@@ -51,6 +52,8 @@ class Status:
     swr: Optional[float] = None
     cw_passband: Optional[int] = None   # the CW filter's width, MM
     cw_center: Optional[int] = None     # and its center
+    cw_offset: Optional[int] = None     # the CW offset, MM
+    iq: Optional[bool] = None           # I/Q mode (Q9): the USB audio carries I/Q
     wpm: Optional[int] = None           # keyer speed, KS
     width_hz: Optional[int] = None      # receive filter width, FW (the radio's own, read only)
     stamp: float = 0.0
@@ -70,7 +73,8 @@ class RadioLink:
         self._status = Status()
         self._queue = []
         self._pending_fa = None
-        self._filter_due = True              # read the CW filter at the next poll
+        self._filter_due = True              # read the CW filter and I/Q mode at the next poll
+        self._iq_restore = None              # the I/Q mode the radio had before the panel turned it on
         self._cycle = 0
         self._stop = threading.Event()
         self._thread = None
@@ -136,6 +140,18 @@ class RadioLink:
         cmds += [f"MMCW|CW center={center};", "MU;"]
         for cmd in cmds:
             self.send(cmd)
+        self._filter_due = True
+
+    def set_iq(self, on):
+        """Switch the radio's USB audio between audio (Q9 0) and I/Q (Q9 1). The
+        mode found before the first switch on is put back when the link stops."""
+        on = bool(on)
+        if on and self._iq_restore is None:
+            was = self.status().iq
+            self._iq_restore = bool(was) if was is not None else False
+        self.send(f"Q9 {int(on)};")
+        if not on:
+            self._iq_restore = None
         self._filter_due = True
 
     def set_tx(self, on):
@@ -221,6 +237,10 @@ class RadioLink:
             if unkey and self.status().tx:
                 self._sent(cat, "RX;")
                 time.sleep(0.1)
+            if unkey and self._iq_restore is not None:
+                self._sent(cat, f"Q9 {int(self._iq_restore)};")
+                self._iq_restore = None
+                time.sleep(0.15)
         except (serial.SerialException, OSError):
             pass
         try:
@@ -244,8 +264,12 @@ class RadioLink:
             time.sleep(0.05)
             band = _num(_MM, self._ask_mm(cat, "MMCW|CW passband;"))
             center = _num(_MM, self._ask_mm(cat, "MMCW|CW center;"))
+            offset = _num(_MM, self._ask_mm(cat, "MMCW|CW offset;"))
+            iq = _num(_Q9, self._ask(cat, "Q9;"))
             self._set_status(cw_passband=None if band is None else int(band),
-                             cw_center=None if center is None else int(center))
+                             cw_center=None if center is None else int(center),
+                             cw_offset=None if offset is None else int(offset),
+                             iq=None if iq is None else bool(iq))
         misses = 0
         freq = _num(_FA, self._ask(cat, "FA;"))
         misses += freq is None

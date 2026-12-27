@@ -1,0 +1,277 @@
+"""Spectrum and waterfall from the QMX+ I/Q stream. No audio and no Tk in here.
+
+In I/Q mode (Q9 1) the USB sound card sends the receiver's complex baseband at
+48 ksps: I on the left channel, Q on the right. The radio's dial frequency
+appears DIAL_HZ above the center of that band, and a higher RF frequency is a
+higher baseband frequency. So the capture covers the dial minus 36 kHz up to
+the dial plus 12 kHz.
+
+In CW and CWR a carrier exactly on the dial appears at the CW offset above (CW)
+or below (CWR) the dial, so the dial marker, the passband and click-to-tune
+shift by that offset."""
+import threading
+
+import numpy as np
+
+RATE = 48000
+DIAL_HZ = 12000            # the dial's place in the baseband, Hz above its center
+NFFT = 4096                # 11.7 Hz per bin
+
+# Views: (lowest, highest) Hz relative to the dial. Each lies inside the capture.
+VIEWS = {"2 kHz": (-2000, 2000), "5 kHz": (-5000, 5000),
+         "12 kHz": (-12000, 12000), "Full": (-36000, 12000)}
+DEFAULT_VIEW = "12 kHz"
+MAX_ROWS = 4               # waterfall rows added per redraw, at most (one per frame, 23 a second)
+
+MODE_LSB, MODE_USB, MODE_CW, MODE_AM, MODE_DIGI, MODE_CWR = 1, 2, 3, 5, 6, 7
+
+
+class Spectrum:
+    """Turns a stream of complex samples into overlapping power frames.
+
+    A frame is the power of one windowed block in dB relative to a full-scale
+    complex tone (0 dB); bin 0 is -rate/2. The display calls take()."""
+
+    def __init__(self, nfft=NFFT, rate=RATE, keep=64):
+        self.nfft, self.rate, self.keep = nfft, rate, keep
+        self.window = np.hanning(nfft)
+        self._gain = float(np.sum(self.window))
+        self._buf = np.zeros(0, dtype=np.complex64)
+        self._frames = []
+        self._lock = threading.Lock()
+
+    def feed(self, iq):
+        """Add samples: a complex array, or a (n, 2) real array with I and Q."""
+        iq = np.asarray(iq)
+        if not np.iscomplexobj(iq):
+            if iq.ndim != 2 or iq.shape[1] != 2:
+                raise ValueError("I/Q samples need two columns")
+            iq = iq[:, 0] + 1j * iq[:, 1]
+        self._buf = np.concatenate((self._buf, iq.astype(np.complex64)))
+        hop = self.nfft // 2
+        out = []
+        while len(self._buf) >= self.nfft:
+            block = self._buf[:self.nfft]
+            block = block - np.mean(block)                  # no spike at the center
+            spec = np.fft.fftshift(np.fft.fft(block * self.window))
+            out.append((20 * np.log10(np.abs(spec) / self._gain + 1e-9)).astype(np.float32))
+            self._buf = self._buf[hop:]
+        if out:
+            with self._lock:
+                self._frames = (self._frames + out)[-self.keep:]
+
+    def take(self):
+        """The frames added since the last call, oldest first."""
+        with self._lock:
+            frames, self._frames = self._frames, []
+        return frames
+
+
+def view_range(name):
+    try:
+        return VIEWS[name]
+    except KeyError:
+        raise ValueError(f"no view named {name!r}") from None
+
+
+def to_pixels(frame_db, lo, hi, width, rate=RATE):
+    """One value per pixel column for lo..hi Hz around the dial. Where a pixel
+    covers several bins it shows the strongest; where it covers less than one it
+    interpolates."""
+    nfft = len(frame_db)
+    if not -rate / 2 - DIAL_HZ <= lo < hi <= rate / 2 - DIAL_HZ:
+        raise ValueError(f"{lo} to {hi} Hz around the dial is outside the I/Q band")
+    per_bin = rate / nfft
+    edges = (np.linspace(lo, hi, width + 1) + DIAL_HZ + rate / 2) / per_bin
+    if (hi - lo) / width <= per_bin:
+        return np.interp((edges[:-1] + edges[1:]) / 2, np.arange(nfft), frame_db).astype(np.float32)
+    idx = np.clip(np.round(edges).astype(int), 0, nfft)
+    starts = np.minimum(idx[:-1], nfft - 1)
+    ends = np.maximum(idx[1:], starts + 1)
+    padded = np.append(frame_db, -np.inf)               # reduceat may end at nfft
+    marks = np.empty(2 * width, dtype=int)
+    marks[0::2], marks[1::2] = starts, ends             # even results: max of starts[i]:ends[i]
+    return np.maximum.reduceat(padded, marks)[0::2].astype(np.float32)
+
+
+class AutoLevel:
+    """Keeps the noise floor near the bottom of the color scale: the floor
+    follows the median of what is on the screen, slowly."""
+
+    def __init__(self, span_db=55.0, below_db=4.0, rate=0.05):
+        self.span, self.below, self.rate = span_db, below_db, rate
+        self.floor = None
+
+    def levels(self, px_db):
+        median = float(np.median(px_db))
+        target = median - self.below
+        self.floor = target if self.floor is None else self.floor + self.rate * (target - self.floor)
+        return np.clip((px_db - self.floor) / self.span, 0.0, 1.0)
+
+
+def _lut():
+    stops = [0.0, 0.2, 0.45, 0.7, 0.88, 1.0]
+    rgb = [(0, 0, 0), (0, 0, 110), (0, 150, 220), (240, 220, 40), (255, 130, 0), (255, 255, 255)]
+    x = np.linspace(0, 1, 256)
+    return np.stack([np.interp(x, stops, [c[i] for c in rgb]) for i in range(3)],
+                    axis=1).astype(np.uint8)
+
+
+LUT = _lut()
+
+
+class Waterfall:
+    """The newest row on top; each row is a line of levels 0 to 1."""
+
+    def __init__(self, width, height):
+        self.rows = np.zeros((height, width), dtype=np.uint8)
+
+    def push(self, levels):
+        self.rows[1:] = self.rows[:-1]
+        self.rows[0] = np.round(np.asarray(levels) * 255).astype(np.uint8)
+
+    def clear(self):
+        self.rows[:] = 0
+
+    def rgb(self):
+        return LUT[self.rows]
+
+
+BACK = (12, 12, 12)
+SHADE = (26, 40, 62)
+AREA = (28, 78, 118)
+LINE = (143, 211, 244)
+
+
+def trace_rgb(levels, height, shade=None):
+    """The spectrum as a filled trace. shade = (first column, last column) gets
+    a lighter background (the receive passband)."""
+    width = len(levels)
+    img = np.empty((height, width, 3), dtype=np.uint8)
+    img[:] = BACK
+    if shade:
+        a, b = max(0, int(shade[0])), min(width - 1, int(shade[1]))
+        if a <= b:
+            img[:, a:b + 1] = SHADE
+    top = np.round((1.0 - np.asarray(levels)) * (height - 1)).astype(int)
+    rows = np.arange(height)[:, None]
+    img[rows > top[None, :]] = AREA
+    img[rows == top[None, :]] = LINE
+    return img
+
+
+def ppm(img):
+    """A binary PPM image, which Tk's PhotoImage reads from data."""
+    h, w = img.shape[:2]
+    return b"P6\n%d %d\n255\n" % (w, h) + np.ascontiguousarray(img).tobytes()
+
+
+def passband_marker(mode, width_hz, pitch_hz):
+    """(low, high) of the receive passband in Hz from the dial, as the display
+    shows it. width_hz is the radio's FW; pitch_hz is the CW center."""
+    w = width_hz or 0
+    p = pitch_hz or 0
+    if mode == MODE_LSB:
+        return (-w, 0)
+    if mode == MODE_CW:
+        return (p - w / 2, p + w / 2)
+    if mode == MODE_CWR:
+        return (-p - w / 2, -p + w / 2)
+    if mode == MODE_AM:
+        return (-w / 2, w / 2)
+    return (0, w)                                   # USB and DIGI
+
+
+def tune_shift(mode, cw_offset_hz):
+    """Where a signal on the dial frequency appears, in Hz from the dial."""
+    if mode == MODE_CW:
+        return cw_offset_hz or 0
+    if mode == MODE_CWR:
+        return -(cw_offset_hz or 0)
+    return 0
+
+
+def click_to_dial(dial_hz, axis_hz, mode, cw_offset_hz, step=10):
+    """The dial frequency that puts the signal clicked at axis_hz (Hz from the
+    dial) where the radio expects it, rounded to step Hz."""
+    new = dial_hz + axis_hz - tune_shift(mode, cw_offset_hz)
+    return int(round(new / step)) * step
+
+
+def pixel_to_axis(x, width, lo, hi):
+    """Hz from the dial at pixel column x."""
+    return lo + (hi - lo) * (x + 0.5) / width
+
+
+def axis_to_pixel(axis_hz, width, lo, hi):
+    return (axis_hz - lo) / (hi - lo) * width
+
+
+def ticks(dial_hz, lo, hi, width, min_px=70):
+    """Frequency marks: (pixel column, label in kHz) at round absolute frequencies."""
+    span = hi - lo
+    step = next((s for s in (100, 200, 500, 1000, 2000, 5000, 10000) if s * width / span >= min_px), 10000)
+    first = int(np.ceil((dial_hz + lo) / step)) * step
+    out = []
+    f = first
+    while f <= dial_hz + hi:
+        out.append((axis_to_pixel(f - dial_hz, width, lo, hi), f"{f / 1000:.1f}"))
+        f += step
+    return out
+
+
+class Display:
+    """What the panadapter shows: a trace over a waterfall for one view. step()
+    takes the frames that arrived since the last call and returns the image."""
+
+    def __init__(self, width=640, trace_height=110, fall_height=150, view=DEFAULT_VIEW):
+        self.width, self.trace_height, self.fall_height = width, trace_height, fall_height
+        self.view = view
+        self.level = AutoLevel()
+        self.fall = Waterfall(width, fall_height)
+        self.trace = None                      # the smoothed levels, one per column
+        self.dial_hz = None                    # the dial the waterfall was recorded at
+
+    @property
+    def span(self):
+        return view_range(self.view)
+
+    def set_view(self, name):
+        view_range(name)
+        if name != self.view:
+            self.view = name
+            self.clear()
+
+    def clear(self):
+        self.fall.clear()
+        self.trace = None
+
+    def step(self, frames, dial_hz, mode, width_hz, pitch_hz, cw_offset_hz, smoothing=0.5):
+        """Add a waterfall row for each new frame and draw. The waterfall restarts
+        when the dial moves."""
+        if dial_hz != self.dial_hz:
+            self.dial_hz = dial_hz
+            self.fall.clear()
+        lo, hi = self.span
+        for frame in frames[-MAX_ROWS:]:
+            levels = self.level.levels(to_pixels(frame, lo, hi, self.width))
+            self.trace = levels if self.trace is None else smoothing * self.trace + (1 - smoothing) * levels
+            self.fall.push(levels)
+        trace = self.trace if self.trace is not None else np.zeros(self.width)
+        band = passband_marker(mode, width_hz, pitch_hz)
+        shade = (axis_to_pixel(band[0], self.width, lo, hi), axis_to_pixel(band[1], self.width, lo, hi))
+        top = trace_rgb(trace, self.trace_height, shade)
+        return np.vstack((top, self.fall.rgb()))
+
+    def dial_column(self, mode, cw_offset_hz):
+        """The column where a signal on the dial frequency appears."""
+        lo, hi = self.span
+        return axis_to_pixel(tune_shift(mode, cw_offset_hz), self.width, lo, hi)
+
+    def axis_at(self, x):
+        lo, hi = self.span
+        return pixel_to_axis(x, self.width, lo, hi)
+
+    def ticks(self, dial_hz):
+        lo, hi = self.span
+        return ticks(dial_hz, lo, hi, self.width)

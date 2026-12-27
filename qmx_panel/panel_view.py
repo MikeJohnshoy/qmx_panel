@@ -6,6 +6,7 @@ from tkinter import ttk
 
 from . import filters, theme
 from .filter_map import FilterMap
+from .panadapter import PanadapterView
 from .bands import BANDS, band_ft8, band_of, format_frequency, parse_frequency
 from .link import MODES
 
@@ -99,8 +100,12 @@ class PanelView(ttk.Frame):
         self.width_lbl.pack(side="left")
         ttk.Label(cw, text="(the radio's own)", style="Muted.TLabel").pack(side="left", padx=8)
 
-        fm = ttk.Frame(self)
-        fm.pack(fill="x", padx=12, pady=4)
+        mid = ttk.Frame(self)
+        mid.pack(fill="x", padx=12, pady=4)
+        self.panadapter = PanadapterView(mid, link, self._tune)
+        self.panadapter.pack(side="left", anchor="n")
+        fm = ttk.Frame(mid)
+        fm.pack(side="left", anchor="n", padx=(18, 0))
         ttk.Label(fm, text="CW filter: passband (Hz) down, center (Hz) across").pack(anchor="w")
         self.filter_map = FilterMap(fm, self.pick_filter, font=(mono, 9))
         self.filter_map.pack(anchor="w", pady=2)

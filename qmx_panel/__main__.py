@@ -103,12 +103,14 @@ def main():
                     pass
             link.start()
         else:
+            panel.panadapter.leave()
             link.stop()
         if nb.select() != str(term):
             term.close("Left the Terminal tab.")
     nb.bind("<<NotebookTabChanged>>", tab_changed)
 
     def on_close():
+        panel.panadapter.leave()
         if panel.tci:
             panel.tci.stop()
         link.stop()
