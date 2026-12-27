@@ -188,11 +188,56 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual(label, "10000.0")
         self.assertAlmostEqual(x, d.dial_column(sp.MODE_CWR, 700), delta=0.5)
 
-    def test_dial_column_follows_the_cw_offset(self):
-        d = self.make()
-        self.assertAlmostEqual(d.dial_column(sp.MODE_USB, 700), 160, delta=0.5)
+    def test_the_view_is_centered_on_the_marker_so_signals_stay_put_between_modes(self):
+        d = self.make("5 kHz")
+        for mode in (sp.MODE_USB, sp.MODE_CW, sp.MODE_CWR):
+            self.assertAlmostEqual(d.dial_column(mode, 700), 160, delta=0.5, msg=mode)
+        # the same carrier at 10 MHz: on the dial it is 12000 Hz in the baseband in USB,
+        # 700 Hz higher in CW and 700 Hz lower in CWR
+        columns = {}
+        for mode, base in ((sp.MODE_USB, 12000), (sp.MODE_CW, 12700), (sp.MODE_CWR, 11300)):
+            s = sp.Spectrum()
+            s.feed(tone(base, seconds=0.5, amp=0.1, noise=0.001))
+            dd = self.make("5 kHz")
+            dd.step(s.take(), 10_000_000, mode, 300, 700, 700)
+            columns[mode] = int(np.argmax(dd.trace))
+        self.assertEqual(len(set(columns.values())), 1, columns)
+        self.assertAlmostEqual(columns[sp.MODE_USB], 160, delta=3)
+
+    def test_the_view_slides_back_inside_the_capture_at_its_edge(self):
+        d = self.make("12 kHz")
+        self.assertEqual(d.span_for(sp.MODE_USB, 700), (-12000, 12000))
+        self.assertEqual(d.span_for(sp.MODE_CW, 700), (-12000, 12000))      # cannot reach 12700
+        self.assertEqual(d.span_for(sp.MODE_CWR, 700), (-12700, 11300))
         self.assertAlmostEqual(d.dial_column(sp.MODE_CW, 700), 160 + 700 / 24000 * 320, delta=0.5)
-        self.assertAlmostEqual(d.dial_column(sp.MODE_CWR, 700), 160 - 700 / 24000 * 320, delta=0.5)
+        self.assertAlmostEqual(d.dial_column(sp.MODE_CWR, 700), 160, delta=0.5)
+        d = self.make("Full")
+        self.assertEqual(d.span_for(sp.MODE_CW, 700), (-36000, 12000))
+        self.assertEqual(d.span_for(sp.MODE_CWR, 700), (-36000, 12000))
+
+    def test_every_view_stays_inside_the_capture_in_every_mode(self):
+        for view in sp.VIEWS:
+            d = self.make(view)
+            for mode in (sp.MODE_USB, sp.MODE_CW, sp.MODE_CWR):
+                lo, hi = d.span_for(mode, 950)
+                self.assertGreaterEqual(lo, sp.CAPTURE_LOW)
+                self.assertLessEqual(hi, sp.CAPTURE_HIGH)
+                self.assertEqual(hi - lo, sp.VIEWS[view][1] - sp.VIEWS[view][0])
+
+    def test_a_click_in_cw_on_the_marker_leaves_the_dial(self):
+        d = self.make("5 kHz")
+        axis = d.axis_at(160, sp.MODE_CW, 700)             # the center column is the marker
+        self.assertAlmostEqual(axis, 700, delta=40)
+        self.assertEqual(sp.click_to_dial(10_000_000, 700, sp.MODE_CW, 700), 10_000_000)
+
+    def test_the_waterfall_restarts_when_the_mode_slides_the_view(self):
+        d = self.make("5 kHz")
+        s = sp.Spectrum()
+        s.feed(tone(12000, seconds=0.5, amp=0.1, noise=0.001))
+        d.step(s.take(), 10_000_000, sp.MODE_USB, 300, 700, 700)
+        self.assertGreater(int(d.fall.rows.sum()), 0)
+        d.step([], 10_000_000, sp.MODE_CW, 300, 700, 700)
+        self.assertEqual(int(d.fall.rows.sum()), 0)
 
     def test_passband_is_shaded_in_the_trace(self):
         levels = np.zeros(100)
