@@ -76,6 +76,19 @@ class Cat:
                     return reply + ";"
         return None
 
+    def any_reply(self, cmd, timeout=1.0):
+        """Send cmd and return the first reply of any kind (MM replies do not
+        start with the command), or None."""
+        self.ser.reset_input_buffer()
+        self.send(cmd)
+        buf = ""
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            buf += self.ser.read(64).decode("ascii", "replace")
+            if ";" in buf:
+                return buf.split(";", 1)[0] + ";"
+        return None
+
     def close(self):
         self.ser.close()
 
@@ -327,6 +340,85 @@ def test_readings(cat, saved):
     cat.set(saved[1])
 
 
+CW_MM = ("MMCW|CW passband;", "MMCW|CW center;", "MMCW|Auto-offset/tone;", "MMCW|CW offset;",
+         "MMCW|Sidetone freq.;", "MMSystem config|CAT config|MM Effect;")
+MM_DISCOVERY = ("MMCW|CW passband?;", "MMCW|CW center?;", "MMCW|Choose filters?;",
+                "MMSystem config|CAT config|MM Effect?;")
+
+
+def timed(cat, cmd, timeout=1.5):
+    t0 = time.monotonic()
+    reply = cat.any_reply(cmd, timeout)
+    ms = (time.monotonic() - t0) * 1000
+    say(f"    {cmd:46} -> {reply!r}  ({ms:.0f} ms)")
+    return reply
+
+
+def test_menu_manager(cat):
+    """The MM command reads menu rows over CAT. Queries only."""
+    say("\n== Menu Manager (MM) readings, queries only ==")
+    for cmd in CW_MM + MM_DISCOVERY:
+        timed(cat, cmd)
+    for i in range(8):
+        timed(cat, f"MMCW|Choose filters|{i};")
+    for n in range(0, 8):
+        timed(cat, f"ML{n};")
+
+
+def mm_value(reply):
+    """'MM300;' -> '300'"""
+    return reply[2:-1] if reply and reply.startswith("MM") else None
+
+
+def test_menu_manager_set(cat):
+    """Sets CW center and CW passband through MM, then puts both back. Receive
+    settings only; nothing transmits. If a restore fails, the values to set by
+    hand are printed."""
+    say("\n== Menu Manager (MM) sets: CW center and CW passband, then restored ==")
+    band = mm_value(cat.any_reply("MMCW|CW passband;"))
+    center = mm_value(cat.any_reply("MMCW|CW center;"))
+    effect = mm_value(cat.any_reply("MMSystem config|CAT config|MM Effect;"))
+    say(f"  start: passband {band}, center {center}, MM Effect {effect}")
+    if not (band and center and center.isdigit()):
+        say("  cannot read the start values: no set tests")
+        return
+
+    def show(label):
+        say(f"  {label}:")
+        for cmd in ("MMCW|CW passband;", "MMCW|CW center;", "MMCW|CW offset;", "MMCW|Sidetone freq.;"):
+            timed(cat, cmd)
+
+    try:
+        say("  set center to its own value:")
+        timed(cat, f"MMCW|CW center={center};")
+        timed(cat, "MU;")
+        show("after same-value set")
+        other = str(int(center) + 50)
+        say(f"  set center {center} -> {other}:")
+        timed(cat, f"MMCW|CW center={other};")
+        show("before MU")
+        timed(cat, "MU;")
+        show("after MU")
+        other_band = "200" if band != "200" else "300"
+        say(f"  set passband {band} -> {other_band}:")
+        timed(cat, f"MMCW|CW passband={other_band};")
+        timed(cat, "MU;")
+        show("after passband change and MU")
+    finally:
+        say("  restoring:")
+        timed(cat, f"MMCW|CW passband={band};")
+        timed(cat, "MU;")
+        timed(cat, f"MMCW|CW center={center};")
+        timed(cat, "MU;")
+        show("after restore")
+        now = (mm_value(cat.any_reply("MMCW|CW passband;")), mm_value(cat.any_reply("MMCW|CW center;")))
+        if now != (band, center):
+            say(f"  NOT RESTORED: set CW passband {band} and CW center {center} on the radio "
+                f"(Terminal tab, Configuration, CW); the radio shows {now}")
+        else:
+            say("  restored")
+
+
 def read_tx(cat):
     say(f"    TQ {cat.query('TQ;')}  PC {cat.query('PC;')}  SW {cat.query('SW;')}")
 
@@ -386,6 +478,10 @@ def main():
                     help="find the I/Q dial position using any steady signal")
     ap.add_argument("--readings", action="store_true",
                     help="only query FW, KS, RT, TR, AG, RG, SM, IF, BN, SS and ID in CW, Digi and USB")
+    ap.add_argument("--mm", action="store_true",
+                    help="only query the Menu Manager (MM) rows for the CW filter, MM Effect and Choose filters")
+    ap.add_argument("--mm-set", action="store_true",
+                    help="set CW center and CW passband through MM, then put them back (receive settings only)")
     ap.add_argument("--tx", action="store_true", help="run transmit tests")
     ap.add_argument("--tx-only", action="store_true",
                     help="run only the transmit tests (no antenna needed, no receive tests)")
@@ -411,7 +507,14 @@ def main():
         if None in saved:
             sys.exit(f"radio did not report its state: {saved}")
         say(f"  radio state: {saved}")
-        if args.readings:
+        if args.mm or args.mm_set:
+            test_menu_manager(cat)
+            if args.mm_set:
+                if ask("This changes CW center and CW passband for a moment and puts them back. Type SET to go on:") == "SET":
+                    test_menu_manager_set(cat)
+                else:
+                    say("  skipped")
+        elif args.readings:
             test_readings(cat, saved)
         elif not args.tx_only:
             test_audio(cat, indev)
