@@ -183,6 +183,17 @@ the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
   median level (noise floor), slowly. The waterfall restarts when the dial or the
   span changes. Peak level (dBFS) of the capture is shown, with a warning above
   95% of full scale.
+- **Receive audio** (`demod.py`, `audio_out.py`): the demodulator shifts the dial to
+  zero (a quarter turn per sample at 48 ksps), keeps one band with a Kaiser FIR
+  (60 dB down, at most 4095 taps, run with the FFT in blocks), and takes the real
+  part: USB and DIGI 50 Hz to the width, LSB the mirror, CW and CWR the passband
+  around the CW center (a signal on the dial comes out at the CW offset), AM the
+  envelope without its average. The width is the radio's `FW`, the center the CW
+  center; an "own filter" (low, high audio Hz) replaces both (decision A of
+  2026-12-27). AGC (fast attack, 0.4 s decay) and a volume trim come after the
+  filter; the output is muted during transmit. The filter delays the audio by half
+  its length (up to about 40 ms). Playback uses a small buffer between the two
+  sound clocks. The same audio goes to TCI clients next.
 - Open: the CWR sign and the CW offset rule on a second band; whether `RX outside
   band` limits the capture near the band edges; zoomed views use 11.7 Hz bins
   (a larger FFT for CW zoom may be wanted).
@@ -256,7 +267,7 @@ built and tested before the audio and TCI questions are answered. See
 | 7 | Audio pass-through to speakers | Receive audio is clean |
 | 8 | TCI control (built, untried on a client), then TCI audio | Log4OM follows the radio; an FT8 contact is made |
 | 9 | CW macros, typed text, decoded text | A CW contact is made from the panel |
-| 10 | I/Q mode: panadapter with click to tune (built, untried on the radio), then demodulation | FT8 and CW still work with it on |
+| 10 | I/Q mode: panadapter with click to tune (works on the radio), demodulation to the PC speakers (built, untried on the radio), then TCI audio | FT8 and CW still work with it on |
 | Phase 2 | SSB voice | |
 
 ## 9. Bench questions
