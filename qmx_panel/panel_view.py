@@ -22,6 +22,7 @@ class PanelView(ttk.Frame):
         self.step = tk.IntVar(value=100)
         self.allow_tx = tk.BooleanVar(value=False)
         self.tx_ok = False                   # allow_tx as a plain value, for other threads
+        self.filter_check = None             # (clicked pair, deadline) until the radio shows it
         self.tci = None                      # a TciServer, set by the window
         self.goto_var = tk.StringVar()
         self.msg_var = tk.StringVar()
@@ -195,6 +196,20 @@ class PanelView(ttk.Frame):
             self.link.set_cw_filter(passband, center)
         except ValueError as e:
             self.note(str(e))
+            return
+        self.filter_check = ((passband, center), time.monotonic() + 3.0)
+
+    def _check_filter(self, st):
+        """Say so if the radio did not end up on the filter that was clicked."""
+        if not self.filter_check:
+            return
+        wanted, deadline = self.filter_check
+        shown = (st.cw_passband, st.cw_center)
+        if shown == wanted:
+            self.filter_check = None
+        elif time.monotonic() >= deadline and None not in shown:
+            self.filter_check = None
+            self.note(f"the radio shows {shown[0]} Hz centered on {shown[1]} Hz, not {wanted[0]} Hz on {wanted[1]} Hz")
 
     def wpm_step(self, delta):
         wpm = self.link.status().wpm
@@ -250,6 +265,7 @@ class PanelView(ttk.Frame):
         for name, b in self.band_btns.items():
             self._mark(b, name == band)
         self.filter_map.set_current(st.cw_passband, st.cw_center)
+        self._check_filter(st)
         self.filter_lbl.config(text="-" if not (st.cw_passband and st.cw_center)
                                else f"{st.cw_passband} Hz centered on {st.cw_center} Hz")
         self.wpm_lbl.config(text="- WPM" if st.wpm is None else f"{st.wpm} WPM")
