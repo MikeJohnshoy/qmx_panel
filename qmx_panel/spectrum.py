@@ -272,6 +272,8 @@ class Display:
         lo, hi = self.span
         return pixel_to_axis(x, self.width, lo, hi)
 
-    def ticks(self, dial_hz):
+    def ticks(self, dial_hz, mode, cw_offset_hz):
+        """Frequency marks for the signals shown: a signal on the dial frequency
+        is labelled with the dial frequency, in CW too."""
         lo, hi = self.span
-        return ticks(dial_hz, lo, hi, self.width)
+        return ticks(dial_hz - tune_shift(mode, cw_offset_hz), lo, hi, self.width)

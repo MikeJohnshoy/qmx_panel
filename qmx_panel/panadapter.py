@@ -170,7 +170,7 @@ class PanadapterView(ttk.Frame):
     def _decorate(self, st):
         c = self.canvas
         c.delete("dyn")
-        for x, label in self.display.ticks(st.freq):
+        for x, label in self.display.ticks(st.freq, st.mode, st.cw_offset):
             c.create_line(x, LABEL_H - 4, x, LABEL_H + TRACE_H, fill=theme.LINE, tags="dyn")
             if 20 <= x <= WIDTH - 20:            # a label at the edge would be cut off
                 c.create_text(x, 2, text=label, anchor="n", fill=theme.MUTED,
