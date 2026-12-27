@@ -41,6 +41,15 @@ TCI audio yet.
   they keep the dial's place and the line sits slightly right of center. The lighter band is the receive passband. Click a signal to
   tune to it. This needs the `sounddevice` package and the QMX recording device at
   2 channels, 48000 Hz.
+- Listen (from I/Q): with the panadapter on, tick "Listen" to hear the receive audio
+  on a PC sound device (speakers or headphones; the list leaves out the QMX itself).
+  qmx_panel makes the audio from the I/Q stream itself: USB, LSB, CW, CWR, AM or DIGI
+  as the radio's mode says, with a filter that follows the radio's own width (`FW`)
+  and, in CW, its CW center. "Own filter" replaces that with a low and a high audio
+  frequency of your choice (for example 300 to 3000 Hz). AGC is on by default; the
+  volume slider is -20 to +60 dB. The audio is muted while the radio transmits. The
+  radio's own headphone audio keeps playing, so turn one of them down. This is also the audio TCI clients
+  will receive.
 - Keyer speed: - and + buttons change it one WPM at a time (`KS`; 5 to 60 WPM, the
   panel's own limit). The radio's receive filter width (`FW`) is shown beside it,
   read only. The CW passband is changed in the Terminal tab.
