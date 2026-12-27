@@ -23,6 +23,8 @@ class PanelView(ttk.Frame):
         self.step = tk.IntVar(value=100)
         self.allow_tx = tk.BooleanVar(value=False)
         self.tx_ok = False                   # allow_tx as a plain value, for other threads
+        self.auto_level = tk.BooleanVar(value=True)
+        self.tx_auto_level = True            # auto_level as a plain value, for other threads
         self.filter_check = None             # (clicked pair, deadline) until the radio shows it
         self.tci = None                      # a TciServer, set by the window
         self.goto_var = tk.StringVar()
@@ -135,6 +137,10 @@ class PanelView(ttk.Frame):
         self.ptt_btn.state(["disabled"])
         ttk.Label(ptt, text="Keys the transmitter. Use a dummy load for tests.",
                   style="Muted.TLabel").pack(side="left")
+        ttk.Checkbutton(ptt, text="Auto TX audio level", variable=self.auto_level,
+                        command=self._level_changed).pack(side="left", padx=(18, 4))
+        ttk.Label(ptt, text="(TCI transmit audio to full scale, as the QMX+ needs)",
+                  style="Muted.TLabel").pack(side="left")
 
         ttk.Label(self, textvariable=self.msg_var, style="Muted.TLabel").pack(anchor="w", padx=12, pady=(8, 0))
         self.tci_var = tk.StringVar()
@@ -243,6 +249,9 @@ class PanelView(ttk.Frame):
         self.ptt_btn.state(["!disabled"] if on else ["disabled"])
         if not on and self.link.status().tx:
             self.link.set_tx(False)
+
+    def _level_changed(self):
+        self.tx_auto_level = self.auto_level.get()
 
     def toggle_tx(self):
         if not self.allow_tx.get():

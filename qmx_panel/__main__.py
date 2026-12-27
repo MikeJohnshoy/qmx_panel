@@ -53,7 +53,9 @@ def main():
 
     if args.tci_port:
         try:
-            panel.tci = TciServer(link, lambda: panel.tx_ok, args.tci_port, args.tci_bind)
+            panel.tci = TciServer(link, lambda: panel.tx_ok, args.tci_port, args.tci_bind,
+                                  auto_level=lambda: panel.tx_auto_level)
+            panel.panadapter.tci = panel.tci
         except OSError as e:
             panel.tci_var.set(f"TCI is off: port {args.tci_port} could not be opened ({e})")
 

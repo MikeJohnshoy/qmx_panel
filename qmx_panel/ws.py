@@ -1,6 +1,5 @@
-"""A small WebSocket server (RFC 6455) for the TCI interface: text frames in and
-out, ping/pong and close handled. Binary frames are read and dropped. Standard
-library only."""
+"""A small WebSocket server (RFC 6455) for the TCI interface: text and binary
+frames in and out, ping/pong and close handled. Standard library only."""
 import base64
 import hashlib
 import socket
@@ -60,6 +59,9 @@ class Connection:
     def send_text(self, text):
         self._send(frame(0x1, text.encode("utf-8")))
 
+    def send_binary(self, data):
+        self._send(frame(0x2, bytes(data)))
+
     def _send(self, data):
         with self._send_lock:
             if not self.alive:
@@ -83,13 +85,13 @@ class Connection:
             pass
 
     def read_message(self):
-        """The next text message (str), or None after a timeout with nothing to
-        read. Raises Closed when the client goes away."""
-        text = b""
-        started = False
+        """The next message: a str for text, bytes for binary, or None after a
+        timeout with nothing to read. Raises Closed when the client goes away."""
+        data = b""
+        kind = None
         while True:
             try:
-                b0, b1 = _read_exact(self.sock, 2, idle_ok=not started)
+                b0, b1 = _read_exact(self.sock, 2, idle_ok=kind is None)
             except socket.timeout:
                 return None
             fin, op = b0 & 0x80, b0 & 0x0F
@@ -103,25 +105,24 @@ class Connection:
             if n > MAX_PAYLOAD:
                 raise Closed()
             mask = _read_exact(self.sock, 4)
-            data = bytearray(_read_exact(self.sock, n))
-            for i in range(len(data)):
-                data[i] ^= mask[i & 3]
+            payload = bytearray(_read_exact(self.sock, n))
+            for i in range(len(payload)):
+                payload[i] ^= mask[i & 3]
             if op == 0x8:
                 raise Closed()
             if op == 0x9:
-                self._send(frame(0xA, bytes(data)))
+                self._send(frame(0xA, bytes(payload)))
                 continue
             if op == 0xA:
                 continue
-            if op in (0x1, 0x0):
-                if op == 0x1:
-                    text, started = b"", True
-                text += bytes(data)
-                if fin:
-                    return text.decode("utf-8", "replace")
-            elif fin:                                # binary: dropped
-                started = False
-                text = b""
+            if op in (0x1, 0x2):
+                kind, data = op, bytes(payload)
+            elif op == 0x0 and kind is not None:
+                data += bytes(payload)
+            else:
+                continue
+            if fin:
+                return data.decode("utf-8", "replace") if kind == 0x1 else data
 
 
 def handshake(sock):
@@ -151,13 +152,15 @@ def handshake(sock):
 
 class Server:
     """Accepts clients and gives each its own thread. on_open(conn) runs first,
-    on_message(conn, text) for each text message, on_close(conn) at the end."""
+    on_message(conn, text) for each text message, on_binary(conn, data) for each
+    binary one, on_close(conn) at the end."""
 
-    def __init__(self, bind, port, on_open, on_message, on_close, max_clients=4):
+    def __init__(self, bind, port, on_open, on_message, on_close, max_clients=4, on_binary=None):
         self.sock = socket.create_server((bind, port))
         self.sock.settimeout(0.5)
         self.address = self.sock.getsockname()
         self.on_open, self.on_message, self.on_close = on_open, on_message, on_close
+        self.on_binary = on_binary
         self.max_clients = max_clients
         self.clients = []
         self._lock = threading.Lock()
@@ -195,9 +198,12 @@ class Server:
             sock.settimeout(0.5)
             self.on_open(conn)
             while conn.alive and not self._stop.is_set():
-                text = conn.read_message()
-                if text is not None:
-                    self.on_message(conn, text)
+                message = conn.read_message()
+                if isinstance(message, bytes):
+                    if self.on_binary:
+                        self.on_binary(conn, message)
+                elif message is not None:
+                    self.on_message(conn, message)
         except (Closed, OSError):
             pass
         finally:

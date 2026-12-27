@@ -1,5 +1,5 @@
-"""TCI control: frequency, mode, PTT and keyer speed for programs such as Log4OM,
-WSJT-X Improved and JTDX. No audio and no I/Q are sent yet.
+"""TCI: frequency, mode, PTT and keyer speed, and receive and transmit audio, for
+programs such as Log4OM, WSJT-X Improved and JTDX. No I/Q is sent.
 
 TCI (Expert Electronics' Transceiver Control Interface, v2.0) is a WebSocket
 carrying commands of the form `name:arg,arg;`. The server sends lowercase, one
@@ -15,7 +15,10 @@ import time
 from collections import deque
 
 from . import ws
+from .audio_out import AudioOut
 from .bands import MAX_HZ, MIN_HZ
+from .iq import _sounddevice, find_output
+from .tci_audio import TciAudio
 from .link import MODES, WPM_MAX, WPM_MIN
 
 DEFAULT_PORT = 50001
@@ -28,6 +31,16 @@ EXPECT_SECONDS = 1.5          # how long a requested value is shown before the r
 FIXED_OFF = ("tune", "sql_enable", "rx_nb_enable", "rx_nr_enable", "rx_anf_enable",
              "rx_anc_enable", "rx_bin_enable", "rx_apf_enable", "rx_dse_enable",
              "rx_nf_enable", "lock", "vfo_lock")
+
+
+AUDIO_COMMANDS = ("audio_start", "audio_stop", "audio_samplerate", "audio_stream_sample_type",
+                  "audio_stream_channels", "audio_stream_samples", "tx_stream_audio_buffering")
+
+
+def qmx_tx_player():
+    """Plays transmit audio to the radio's USB sound input."""
+    sd = _sounddevice()
+    return AudioOut(sd=sd, device=find_output(sd), prefill_s=0.02, max_s=1.0)
 
 
 def tf(b):
@@ -61,10 +74,11 @@ def split_commands(text):
 class TciCore:
     """The protocol, apart from the sockets: what to answer, and what changed."""
 
-    def __init__(self, link, tx_allowed, log=lambda text: None):
+    def __init__(self, link, tx_allowed, log=lambda text: None, audio=None):
         self.link = link
         self.tx_allowed = tx_allowed         # callable: may a client key the transmitter?
         self.log = log
+        self.audio = audio                   # a TciAudio, or None for no audio
         self._lock = threading.RLock()
         self.good = {"freq": None, "mode": None, "tx": False, "wpm": None}
         self.expect = {}                     # key -> (value, deadline)
@@ -214,8 +228,10 @@ class TciCore:
             mine.append(f"rx_channel_enable:{parse_int(a[0])},{ch},{tf(parse_int(a[0]) == 0 and ch == 0)};")
         elif name in FIXED_OFF and self._trx0(a):
             (everyone if len(a) >= 2 else mine).append(f"{name}:0,false;")
+        elif name in AUDIO_COMMANDS and self.audio is not None:
+            mine += self.audio.command(name, a, client)
         elif name in ("audio_start", "iq_start"):
-            self.log(f"{name} ignored: this version sends no audio or I/Q")
+            self.log(f"{name} ignored: " + ("this version sends no I/Q" if self.audio else "no audio here"))
         # anything else is ignored, as the specification says of an unknown command
 
     def _apply_frequency(self, hz):
@@ -267,7 +283,14 @@ class TciCore:
                 self.log("unkey ignored: another client keyed the transmitter")
             else:
                 self.tx_client = client if want else None
-                self.link.set_tx(want)
+                if want:
+                    self.link.set_tx(True)
+                    if self.audio is not None:
+                        self.audio.tx_begin(client)
+                elif self.audio is not None and self.audio.tx_active():
+                    self.audio.tx_finish(lambda: self.link.set_tx(False))   # after the audio has played
+                else:
+                    self.link.set_tx(False)
                 self._expect("tx", want)
         self._echo("tx", mine, everyone, True)
 
@@ -293,6 +316,8 @@ class TciCore:
         with self._lock:
             if self.tx_client is client and client is not None:
                 self.tx_client = None
+                if self.audio is not None:
+                    self.audio.tx_abort()
                 if self._running():
                     self.link.set_tx(False)
                     self._expect("tx", False)
@@ -302,15 +327,20 @@ class TciCore:
 class TciServer:
     """TciCore on a WebSocket listener, with a thread that pushes changes."""
 
-    def __init__(self, link, tx_allowed, port=DEFAULT_PORT, bind="127.0.0.1", max_clients=4):
+    def __init__(self, link, tx_allowed, port=DEFAULT_PORT, bind="127.0.0.1", max_clients=4,
+                 tx_player_factory=qmx_tx_player, auto_level=lambda: True):
         self.events = deque(maxlen=20)
-        self.core = TciCore(link, tx_allowed, self._log)
+        self.audio = TciAudio(tx_player_factory, auto_level, self._log)
+        self.core = TciCore(link, tx_allowed, self._log, self.audio)
         self.link = link
         self._stop = threading.Event()
-        self.server = ws.Server(bind, port, self._open, self._message, self._close, max_clients)
+        self.server = ws.Server(bind, port, self._open, self._message, self._close, max_clients,
+                                on_binary=self._binary)
         self.address = self.server.address
         self._thread = threading.Thread(target=self._push, daemon=True)
         self._thread.start()
+        self._audio_thread = threading.Thread(target=self._audio_loop, daemon=True)
+        self._audio_thread.start()
 
     def _log(self, text):
         self.events.append(f"{time.strftime('%H:%M:%S')} {text}")
@@ -321,6 +351,9 @@ class TciServer:
         base = f"TCI on {host}:{port}, {n} client{'s' if n != 1 else ''}"
         if n and not self.link.running:
             base += " (paused: the Panel tab is not showing)"
+        listening = self.audio.clients_listening()
+        if listening:
+            base += f", audio to {listening}"
         last = self.events[-1] if self.events else ""
         return f"{base}   {last}".rstrip()
 
@@ -339,16 +372,32 @@ class TciServer:
         for m in everyone:
             self.server.broadcast(m)
 
+    def _binary(self, conn, data):
+        self.audio.tx_frame(conn, data)
+
     def _close(self, conn):
         self._log(f"client {conn.peer} left")
         self.core.client_gone(conn)
+        self.audio.client_gone(conn)
 
     def _push(self):
         while not self._stop.wait(0.05):
             for m in self.core.poll():
                 self.server.broadcast(m)
 
+    def _audio_loop(self):
+        while not self._stop.wait(0.01):
+            sends, dones = self.audio.service()
+            for conn, data in sends:
+                try:
+                    conn.send_binary(data)
+                except ws.Closed:
+                    pass
+            for done in dones:
+                done()
+
     def stop(self):
         self._stop.set()
         self.server.stop()
         self.core.client_gone(self.core.tx_client)
+        self.audio.tx_abort()

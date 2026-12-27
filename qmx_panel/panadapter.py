@@ -37,6 +37,9 @@ class PanadapterView(ttk.Frame):
         self.display = spectrum.Display(WIDTH, TRACE_H, FALL_H)
         self.demod = Demodulator()
         self.audio = AudioOut()
+        self.tci = None                      # a TciServer, set by the window: it gets the demodulated audio
+        self.listening = False               # Listen as a plain value, for the capture thread
+        self._epoch = 0                      # the TCI audio_start count already looked at
         self.listen = tk.BooleanVar(value=False)
         self.agc = tk.BooleanVar(value=True)
         self.volume = tk.DoubleVar(value=0.0)
@@ -110,6 +113,7 @@ class PanadapterView(ttk.Frame):
             self.on.set(False)
             self.msg.set(str(e))
             return
+        self.capture.sink = self._sink
         self.link.set_iq(True)
         self.display.clear()
         self.last_frame = time.monotonic()
@@ -118,6 +122,7 @@ class PanadapterView(ttk.Frame):
 
     def turn_off(self):
         self._stop_listening()
+        self.capture.sink = None
         self.capture.stop()
         if self.link.running:
             self.link.set_iq(False)
@@ -129,6 +134,7 @@ class PanadapterView(ttk.Frame):
         """The Panel tab is no longer shown: the capture stops and the link,
         which the window stops next, puts the radio's USB audio back."""
         self._stop_listening()
+        self.capture.sink = None
         self.capture.stop()
         self.on.set(False)
         self.msg.set("")
@@ -174,16 +180,40 @@ class PanadapterView(ttk.Frame):
             self.listen.set(False)
             self.msg.set(str(e))
             return
-        self.capture.sink = self._sink
+        self.listening = True
 
     def _stop_listening(self, keep_tick=False):
-        self.capture.sink = None
+        self.listening = False
         self.audio.stop()
         if not keep_tick:
             self.listen.set(False)
 
     def _sink(self, block):
-        self.audio.write(self.demod.process(block))
+        """Runs on the capture thread: the demodulated audio goes to TCI clients
+        as it is, and to the speakers at the volume set."""
+        audio = self.demod.process(block)
+        tci = self.tci
+        if tci is not None:
+            tci.audio.push_rx(audio)
+        if self.listening:
+            self.audio.write(self.demod.volume(audio))
+
+    def _tci_wants_audio(self):
+        tci = self.tci
+        return tci is not None and tci.audio.wants_rx()
+
+    def _tci_start(self):
+        """A TCI client started its audio: it comes from the I/Q stream, so the
+        panadapter is switched on if it is off."""
+        tci = self.tci
+        if tci is None or tci.audio.epoch == self._epoch:
+            return
+        self._epoch = tci.audio.epoch
+        if tci.audio.wants_rx() and not self.on.get() and self.link.running:
+            self.on.set(True)
+            self.turn_on()
+            if self.on.get():
+                self.msg.set("I/Q switched on: a TCI client wants audio")
 
     def _own_filter(self):
         """(low, high) from the Own filter boxes, or None when it is off or not valid."""
@@ -235,6 +265,7 @@ class PanadapterView(ttk.Frame):
 
     def _tick(self):
         try:
+            self._tci_start()
             self._draw()
         finally:
             self.after(TICK_MS, self._tick)
@@ -248,7 +279,7 @@ class PanadapterView(ttk.Frame):
             return
         frames = self.capture.spectrum.take()
         now = time.monotonic()
-        if self.listen.get():
+        if self.listening or self._tci_wants_audio():
             self._configure_demod(st)
         if not st.iq:
             frames = []                  # audio mode: the channels are not I and Q

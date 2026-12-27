@@ -30,6 +30,19 @@ def find_input(sd):
     return min(found)[1]
 
 
+def find_output(sd):
+    """The index of the QMX's playback device (its USB audio input), WASAPI first."""
+    apis = sd.query_hostapis()
+    found = []
+    for i, d in enumerate(sd.query_devices()):
+        if "qmx" in d["name"].lower() and d["max_output_channels"] >= 2:
+            wasapi = "WASAPI" in apis[d["hostapi"]]["name"]
+            found.append((not wasapi, i))
+    if not found:
+        raise IqError("no QMX playback device found (a 2 channel, 48000 Hz output)")
+    return min(found)[1]
+
+
 def _sounddevice():
     try:
         import sounddevice

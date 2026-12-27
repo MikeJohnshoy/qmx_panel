@@ -112,8 +112,8 @@ class Agc:
 
 
 class Demodulator:
-    """process(iq block) -> audio block of the same length, float32, 48 ksps.
-    configure() may be called from another thread at any time."""
+    """process(iq block) -> audio block of the same length, float32, 48 ksps (after
+    the AGC, before the volume). configure() may be called from another thread."""
 
     def __init__(self, rate=RATE):
         self.rate = rate
@@ -170,7 +170,7 @@ class Demodulator:
             iq = iq[:, 0] + 1j * iq[:, 1]
         n = len(iq)
         with self._lock:
-            mode, mute, use_agc, gain_db = self.mode, self.mute, self.use_agc, self.gain_db
+            mode, mute, use_agc = self.mode, self.mute, self.use_agc
             band = band_for(mode, self._width, self._center, self.free)
         # The dial to zero; DIAL_HZ / RATE is a quarter turn per sample, so the phase is exact.
         k = (self._phase + np.arange(n)) % self.rate
@@ -189,5 +189,11 @@ class Demodulator:
             audio = y.real.astype(np.float32)
         if use_agc:
             audio = self.agc.process(audio)
-        audio = audio * np.float32(10 ** (gain_db / 20))
         return np.clip(audio, -1.0, 1.0)
+
+    def volume(self, audio):
+        """The audio at the volume setting, for a listener (TCI clients get the
+        audio before this)."""
+        with self._lock:
+            gain_db = self.gain_db
+        return np.clip(audio * np.float32(10 ** (gain_db / 20)), -1.0, 1.0)

@@ -41,9 +41,10 @@ def default_output(sd):
 
 
 class AudioOut:
-    def __init__(self, sd=None, device=None):
+    def __init__(self, sd=None, device=None, prefill_s=PREFILL_S, max_s=MAX_S):
         self._sd = sd
         self.device = device
+        self.prefill_s, self.max_s = prefill_s, max_s
         self._stream = None
         self._lock = threading.Lock()
         self._chunks = collections.deque()
@@ -92,9 +93,13 @@ class AudioOut:
         with self._lock:
             self._chunks.append(np.asarray(audio, dtype=np.float32))
             self._have += len(audio)
-            while self._have > MAX_S * RATE and len(self._chunks) > 1:
+            while self._have > self.max_s * RATE and len(self._chunks) > 1:
                 self._have -= len(self._chunks.popleft())
                 self.dropped += 1
+
+    def queued_frames(self):
+        with self._lock:
+            return self._have
 
     def buffered_s(self):
         with self._lock:
@@ -108,7 +113,7 @@ class AudioOut:
     def _take(self, frames):
         with self._lock:
             if not self._playing:
-                if self._have < PREFILL_S * RATE:
+                if self._have < self.prefill_s * RATE:
                     return np.zeros(frames, dtype=np.float32)
                 self._playing = True
             out = np.zeros(frames, dtype=np.float32)
