@@ -142,10 +142,15 @@ Decisions:
   `MMCW|CW passband?;` and `MMCW|CW center?;` report list types 19 and 25. The
   Choose filters rows all read DISABLED, yet every passband could be selected, so
   the map does not grey out dots. The panel sends only `MMCW|CW passband=N;`,
-  `MMCW|CW center=N;` and `MU;`. Open: whether the audio changes before `MU;`,
-  and how the radio moves the center when the passband changes (the next bench run
-  reads `FW` and `ML25`). The "None" passband is not offered yet: its set syntax is
-  unknown.
+  `MMCW|CW center=N;` and `MU;`. Measured on the radio: `FW` follows a passband set at once, before
+  `MU;`; changing the passband from 200 to 250 with the center at 750 left the
+  center at 725, the nearest valid center (the lower of two equals). `ML25` always
+  lists 500 to 950 in 50 Hz steps, so it is not the list of valid centers; the
+  panel uses the table above. The passband list (`ML19`) is None, 50, 100, 150,
+  200, 250, 300, 400, 500. The "None" passband is not offered yet: its set syntax
+  is unknown. Whether a set of a center on an odd 25 Hz (such as 575) is accepted is
+  being checked with the filter map; the panel says so if the radio ends up on a
+  different filter than the one clicked.
 
 ## 5. TCI
 
