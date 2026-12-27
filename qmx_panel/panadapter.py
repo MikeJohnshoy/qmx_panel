@@ -72,7 +72,7 @@ class PanadapterView(ttk.Frame):
         ttk.Checkbutton(ear, text="Listen (from I/Q)", variable=self.listen,
                         command=self._listen_changed).pack(side="left")
         ttk.Label(ear, text="volume", style="Muted.TLabel").pack(side="left", padx=(12, 2))
-        ttk.Scale(ear, from_=-20, to=60, variable=self.volume, length=110).pack(side="left")
+        ttk.Scale(ear, from_=-20, to=90, variable=self.volume, length=110).pack(side="left")
         ttk.Checkbutton(ear, text="AGC", variable=self.agc).pack(side="left", padx=8)
         self.out_box = ttk.Combobox(ear, textvariable=self.out_name, state="readonly", width=26)
         self.out_box.pack(side="left", padx=4)

@@ -170,7 +170,7 @@ class Demodulator:
             iq = iq[:, 0] + 1j * iq[:, 1]
         n = len(iq)
         with self._lock:
-            mode, mute, use_agc = self.mode, self.mute, self.use_agc
+            mode, mute, use_agc, gain_db = self.mode, self.mute, self.use_agc, self.gain_db
             band = band_for(mode, self._width, self._center, self.free)
         # The dial to zero; DIAL_HZ / RATE is a quarter turn per sample, so the phase is exact.
         k = (self._phase + np.arange(n)) % self.rate
@@ -189,11 +189,14 @@ class Demodulator:
             audio = y.real.astype(np.float32)
         if use_agc:
             audio = self.agc.process(audio)
+        else:
+            audio = audio * np.float32(10 ** (gain_db / 20))      # the volume is then the gain for every listener
         return np.clip(audio, -1.0, 1.0)
 
     def volume(self, audio):
-        """The audio at the volume setting, for a listener (TCI clients get the
-        audio before this)."""
+        """The audio at the volume setting, for the speakers. With the AGC on,
+        TCI clients get the audio before this; with the AGC off the volume is
+        already in the audio, so nothing more is applied."""
         with self._lock:
-            gain_db = self.gain_db
+            gain_db = self.gain_db if self.use_agc else 0.0
         return np.clip(audio * np.float32(10 ** (gain_db / 20)), -1.0, 1.0)
