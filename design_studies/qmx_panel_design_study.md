@@ -133,13 +133,19 @@ Decisions:
   follows the radio's passband and center, so the headphones and the PC sound the
   same. A "free" switch lets the software filter differ (any width, any center),
   for example 3 kHz for FT8. One control, not two (2026-12-27).
-- The setting route is to be chosen after `qmx_bench.py --mm-set`. The 1_05_000 CAT
-  manual documents an `MM` command that reads and sets menu rows over CAT
-  (`MMCW|CW center;`, `MMCW|CW center=650;`, `MU;` to apply when MM Effect is On
-  demand), which would replace the slow terminal edit and the mode switch. It is
-  untried on the radio (firmware 1_04_010). If it works, the panel allows only
-  `MMCW|CW passband=...;`, `MMCW|CW center=...;` and `MU;`, and the Radio tab could
-  read menus the same way.
+- The setting route is the radio's `MM` menu command over CAT, which works on
+  firmware 1_04_010: `MMCW|CW passband;` reads (`MM300;`, about 63 ms),
+  `MMCW|CW center=650;` sets, and `MU;` applies (MM Effect is On demand). A set
+  stored the value at once; CW offset and sidetone followed the center
+  (Auto-offset/tone YES). The radio answers a set with screen-control text, not an
+  `MM` reply, so the panel reads the row back. List rows are read and set by name;
+  `MMCW|CW passband?;` and `MMCW|CW center?;` report list types 19 and 25. The
+  Choose filters rows all read DISABLED, yet every passband could be selected, so
+  the map does not grey out dots. The panel sends only `MMCW|CW passband=N;`,
+  `MMCW|CW center=N;` and `MU;`. Open: whether the audio changes before `MU;`,
+  and how the radio moves the center when the passband changes (the next bench run
+  reads `FW` and `ML25`). The "None" passband is not offered yet: its set syntax is
+  unknown.
 
 ## 5. TCI
 
@@ -206,7 +212,7 @@ built and tested before the audio and TCI questions are answered. See
 | 3 | Editing from the Radio tab: yes/no and numbers; list values built, not yet tried on the radio; text entries not built. Protected rows stay locked | Done; Sidetone volume and Keyer swap set and read back on a QMX+ |
 | 4 | Second serial port, so menus and CAT can work together | Menu open while the dial keeps tuning |
 | 5 | `tools/qmx_bench.py` tests that are still open: `--find`, transmit (section 9) | Bench questions answered |
-| 6 | CAT panel: band, frequency, mode, tuning steps from the radio's tune rates, S-meter (frequency, mode, band, tuning steps, keyer speed and filter width work on a QMX+; RIT, volume and split not built; the S-meter bar is untried and shows the radio's `SM` dB reading on a 0 to 80 scale, without S-unit labels) | The panel and the radio's display stay in step |
+| 6 | CAT panel: band, frequency, mode, tuning steps from the radio's tune rates, S-meter (frequency, mode, band, tuning steps, keyer speed and filter width work on a QMX+; the CW filter map is built and untried; RIT, volume and split not built; the S-meter bar is untried and shows the radio's `SM` dB reading on a 0 to 80 scale, without S-unit labels) | The panel and the radio's display stay in step |
 | 7 | Audio pass-through to speakers | Receive audio is clean |
 | 8 | TCI control (built, untried on a client), then TCI audio | Log4OM follows the radio; an FT8 contact is made |
 | 9 | CW macros, typed text, decoded text | A CW contact is made from the panel |
