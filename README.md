@@ -33,9 +33,12 @@ TCI audio yet.
   stream. The panel sends `Q9 1;` to switch the radio's USB audio to I/Q (the
   headphones keep their normal audio) and puts the old setting back when you untick it,
   leave the tab or close the window. The span buttons show +-2 kHz, +-5 kHz, +-12 kHz
-  (default) or "Full" (36 kHz below the dial to 12 kHz above) around the dial. The
-  amber line is where a signal on the dial frequency appears (in CW it is the CW
-  offset above the dial); the lighter band is the receive passband. Click a signal to
+  (default) or "Full" (36 kHz below the dial to 12 kHz above) around the amber
+  line. The amber line is where a signal on the dial frequency appears: the center of
+  the view, in every mode, so signals stay put when the mode changes (in CW the
+  radio puts a signal on the dial at the CW offset above it, and the view follows).
+  The 12 kHz and Full views cannot move further than the radio's capture, so in CW
+  they keep the dial's place and the line sits slightly right of center. The lighter band is the receive passband. Click a signal to
   tune to it. This needs the `sounddevice` package and the QMX recording device at
   2 channels, 48000 Hz.
 - Keyer speed: - and + buttons change it one WPM at a time (`KS`; 5 to 60 WPM, the
