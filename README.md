@@ -23,12 +23,17 @@ TCI audio or panadapter yet.
   radio's own band step; a band button returns to the last frequency used on that
   band, or to its FT8 frequency.
 - Mode buttons: LSB, USB, CW, AM, DIGI, CWR.
+- CW filter map: a dot for each of the QMX+'s 54 CW filters (passband down, center
+  across; the table is in the design study). Click a dot to choose that filter. The
+  panel sets the CW passband and then the CW center through the radio's `MM` menu
+  command and applies them with `MU`; the blue dot is what the radio reports, an
+  amber ring is a request not yet confirmed. Only those two rows can be set this way.
 - Keyer speed: - and + buttons change it one WPM at a time (`KS`; 5 to 60 WPM, the
   panel's own limit). The radio's receive filter width (`FW`) is shown beside it,
   read only. The CW passband is changed in the Terminal tab.
 - "Allow transmit" must be ticked before the TX button works. Leaving the tab,
   closing the window or unticking it sends RX.
-- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX` and `RX` commands.
+- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX`, `RX`, `MU` and `MM` sets of the CW passband and CW center.
 - The Panel tab holds the serial port only while it is shown. Choosing the
   Terminal or Radio tab releases the port so they can use it.
 
