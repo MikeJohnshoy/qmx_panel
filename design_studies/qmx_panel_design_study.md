@@ -221,7 +221,7 @@ the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
   12 kHz 512, 24 kHz 1024). Per-client settings: `audio_samplerate`,
   `audio_stream_sample_type`, `audio_stream_channels`, `audio_stream_samples`,
   `tx_stream_audio_buffering`, `audio_start`, `audio_stop`.
-- Receive: the demodulator's audio before the speaker volume, decimated for the
+- Receive: the demodulator's audio before the speaker volume (with the AGC off, the volume is a fixed gain in the audio itself, so clients get it too), decimated for the
   client's rate. A client's `audio_start` switches I/Q on in the panel.
 - Transmit: the server pulls audio with TX_CHRONO frames (1024 stereo frames each,
   at least 250 ms ahead); the client answers with TX audio frames; the left channel
