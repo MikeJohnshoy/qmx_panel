@@ -48,7 +48,8 @@ only against a fake radio and fake sound devices; it is untried with WSJT-X or J
   as the radio's mode says, with a filter that follows the radio's own width (`FW`)
   and, in CW, its CW center. "Own filter" replaces that with a low and a high audio
   frequency of your choice (for example 300 to 3000 Hz). AGC is on by default; the
-  volume slider is -20 to +60 dB. The audio is muted while the radio transmits. The
+  volume slider is -20 to +90 dB. With AGC on it sets the speaker volume only; with
+  AGC off it is a fixed gain for the speakers and for TCI audio alike. The audio is muted while the radio transmits. The
   radio's own headphone audio keeps playing, so turn one of them down. This is also the audio TCI clients
   will receive.
 - Keyer speed: - and + buttons change it one WPM at a time (`KS`; 5 to 60 WPM, the
