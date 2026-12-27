@@ -283,10 +283,11 @@ class TciAudio:
             self._outstanding = 0
             self._last_chrono = time.monotonic()
             self.level.reset()
-            self.tx_stats = {"frames": 0, "dry": 0}
+            self.tx_stats = {"frames": 0, "in_peak": 0.0, "out_peak": 0.0, "samples": 0, "format": None}
             try:
                 self.player = self.tx_player_factory()
                 self.player.start()
+                self.log(f"TX audio goes to {getattr(self.player, 'label', 'the radio')}")
             except IqError as e:
                 self.player = None
                 self.log(f"no transmit audio: {e}")
@@ -308,7 +309,21 @@ class TciAudio:
             self.tx_conn = None
             self._drain = None
 
+    def _report(self):
+        st = self.tx_stats
+        player = self.player
+        under = getattr(player, "underruns", None)
+        if st["frames"] == 0:
+            self.log("TX audio: the client sent no audio frames while keyed")
+        else:
+            self.log(f"TX audio: {st['frames']} frames ({st['format']}), {st['samples'] / 48000:.1f} s; "
+                     f"client peak {st['in_peak']:.3f}, sent to the radio peak {st['out_peak']:.3f}"
+                     + (f", underruns {under}" if under is not None else ""))
+
     def _end_player(self):
+        if self.tx_conn is not None:
+            self._report()
+            self.tx_conn = None
         if self.player is not None:
             try:
                 self.player.stop()
@@ -329,12 +344,19 @@ class TciAudio:
                 return
             fmt = h["format"] if h["format"] in (INT16, INT24, INT32, FLOAT32) else FLOAT32
             x = decode(data[HEADER_BYTES:], fmt, h["length"])
-            left = x[0::2]                       # stereo is assumed; the left channel is used
+            left = x[0::2] if h["channels"] != 1 else x      # the left channel of stereo; mono as it is
             self._outstanding = max(0, self._outstanding - len(left))
             self._last_chrono = time.monotonic()
-            self.tx_stats["frames"] += 1
+            st = self.tx_stats
+            st["frames"] += 1
+            st["samples"] += len(left)
+            st["format"] = f"{FORMAT_NAMES[fmt]}, {h['channels']} channel(s), {h['rate']} Hz"
+            if len(left):
+                st["in_peak"] = max(st["in_peak"], float(np.max(np.abs(left))))
             if self.auto_level():
                 left = self.level.process(left)
+            if len(left):
+                st["out_peak"] = max(st["out_peak"], float(np.max(np.abs(left))))
             if self.player is not None:
                 self.player.write(left)
 

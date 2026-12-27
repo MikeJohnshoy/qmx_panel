@@ -10,6 +10,7 @@ behaviour to that name; `device` says what the radio is.
 The server listens on the local machine only. It holds no serial port: it asks a
 RadioLink, which is running only while the Panel tab is shown. While it is not
 running, clients see the last values and a set changes nothing."""
+import sys
 import threading
 import time
 from collections import deque
@@ -40,7 +41,14 @@ AUDIO_COMMANDS = ("audio_start", "audio_stop", "audio_samplerate", "audio_stream
 def qmx_tx_player():
     """Plays transmit audio to the radio's USB sound input."""
     sd = _sounddevice()
-    return AudioOut(sd=sd, device=find_output(sd), prefill_s=0.02, max_s=1.0)
+    idx = find_output(sd)
+    out = AudioOut(sd=sd, device=idx, prefill_s=0.02, max_s=1.0)
+    try:
+        d = sd.query_devices()[idx]
+        out.label = f"{d['name']} ({sd.query_hostapis()[d['hostapi']]['name']})"
+    except Exception:
+        out.label = f"device {idx}"
+    return out
 
 
 def tf(b):
@@ -343,7 +351,12 @@ class TciServer:
         self._audio_thread.start()
 
     def _log(self, text):
-        self.events.append(f"{time.strftime('%H:%M:%S')} {text}")
+        line = f"{time.strftime('%H:%M:%S')} {text}"
+        self.events.append(line)
+        try:
+            print("TCI:", line, file=sys.stderr, flush=True)      # the console keeps the whole list
+        except Exception:
+            pass
 
     def describe(self):
         n = len(self.server.connections())
