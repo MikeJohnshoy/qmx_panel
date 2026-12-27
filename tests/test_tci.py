@@ -290,7 +290,7 @@ class ServerTests(unittest.TestCase):
                     "audio_start:0;", "iq_start:0;", "tune:0,true;", "FA14074000;", "Q9 1;"):
             c.send(cmd)
         time.sleep(0.5)
-        sent = [x for x in self.radio.cat_log if x not in ("FA", "MD", "TQ", "SM", "KS", "FW", "PC", "SW", ";", "", "ID", "MMCW|CW passband", "MMCW|CW center")]
+        sent = [x for x in self.radio.cat_log if x not in ("FA", "MD", "TQ", "SM", "KS", "FW", "PC", "SW", ";", "", "ID", "MMCW|CW passband", "MMCW|CW center", "MMCW|CW offset", "Q9")]
         for x in sent:
             self.assertRegex(x, r"^(FA\d{11}|MD[123567]|KS\d{3}|TX|RX)$")
         c.close()

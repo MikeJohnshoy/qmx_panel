@@ -1,0 +1,283 @@
+import sys
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from qmx_panel import spectrum as sp
+from qmx_panel.iq import IqCapture, IqError, find_input
+
+
+def tone(baseband_hz, seconds=1.0, amp=0.5, noise=0.0):
+    t = np.arange(int(sp.RATE * seconds)) / sp.RATE
+    z = amp * np.exp(2j * np.pi * baseband_hz * t)
+    if noise:
+        rng = np.random.default_rng(1)
+        z = z + noise * (rng.standard_normal(len(t)) + 1j * rng.standard_normal(len(t)))
+    return z
+
+
+def last_frame(iq):
+    s = sp.Spectrum()
+    s.feed(iq)
+    frames = s.take()
+    assert frames
+    return frames[-1]
+
+
+def peak_axis_hz(frame, view):
+    lo, hi = sp.VIEWS[view]
+    px = sp.to_pixels(frame, lo, hi, 640)
+    return sp.pixel_to_axis(int(np.argmax(px)), 640, lo, hi)
+
+
+class SpectrumTests(unittest.TestCase):
+    def test_a_tone_above_the_dial_shows_above_the_dial(self):
+        frame = last_frame(tone(sp.DIAL_HZ + 1000))
+        for view in ("12 kHz", "5 kHz", "Full"):
+            self.assertAlmostEqual(peak_axis_hz(frame, view), 1000, delta=60, msg=view)
+
+    def test_a_tone_below_the_dial_shows_below_it(self):
+        frame = last_frame(tone(sp.DIAL_HZ - 2300))
+        self.assertAlmostEqual(peak_axis_hz(frame, "12 kHz"), -2300, delta=60)
+        self.assertAlmostEqual(peak_axis_hz(frame, "Full"), -2300, delta=120)
+
+    def test_i_is_the_left_channel_and_q_the_right(self):
+        z = tone(sp.DIAL_HZ + 1500)
+        frame = last_frame(np.column_stack((z.real, z.imag)))     # (n, 2) real, as the sound card gives it
+        self.assertAlmostEqual(peak_axis_hz(frame, "12 kHz"), 1500, delta=60)
+        swapped = last_frame(np.column_stack((z.imag, z.real)))   # I and Q exchanged mirrors the band
+        self.assertLess(peak_axis_hz(swapped, "Full"), -12000)    # 12000 - 1500 about 0: below the capture's center
+
+    def test_level_is_in_dB_below_a_full_scale_tone(self):
+        frame = last_frame(tone(sp.DIAL_HZ + 1000, amp=0.5))
+        self.assertAlmostEqual(float(frame.max()), -6.0, delta=1.5)
+        frame = last_frame(tone(sp.DIAL_HZ + 1000, amp=0.05))
+        self.assertAlmostEqual(float(frame.max()), -26.0, delta=1.5)
+
+    def test_frames_come_at_half_block_steps_and_take_empties_the_list(self):
+        s = sp.Spectrum()
+        s.feed(tone(5000, seconds=0.5))
+        self.assertEqual(len(s.take()), 10)                 # 24000 samples, 4096 block, 2048 hop
+        self.assertEqual(s.take(), [])
+
+    def test_samples_arrive_in_small_blocks_too(self):
+        s = sp.Spectrum()
+        z = tone(sp.DIAL_HZ + 700, seconds=0.5)
+        for i in range(0, len(z), 777):
+            s.feed(z[i:i + 777])
+        frames = s.take()
+        self.assertEqual(len(frames), 10)
+        self.assertAlmostEqual(peak_axis_hz(frames[-1], "12 kHz"), 700, delta=60)
+
+    def test_wrong_shape_is_refused(self):
+        with self.assertRaises(ValueError):
+            sp.Spectrum().feed(np.zeros((10, 3)))
+
+    def test_every_view_lies_inside_the_capture(self):
+        frame = np.zeros(sp.NFFT, dtype=np.float32)
+        for name, (lo, hi) in sp.VIEWS.items():
+            self.assertEqual(len(sp.to_pixels(frame, lo, hi, 500)), 500, name)
+        with self.assertRaises(ValueError):
+            sp.to_pixels(frame, -5000, 13000, 500)          # above the capture
+        with self.assertRaises(ValueError):
+            sp.to_pixels(frame, -40000, 0, 500)             # below it
+
+    def test_a_narrow_signal_survives_a_wide_view(self):
+        """Where a pixel covers several bins the strongest wins, so a thin
+        carrier does not vanish in the Full view."""
+        frame = np.full(sp.NFFT, -100, dtype=np.float32)
+        frame[2048 + 1024 + 3] = -20                         # one bin, about 12 kHz up
+        px = sp.to_pixels(frame, -36000, 12000, 300)
+        self.assertEqual(float(px.max()), -20.0)
+        self.assertEqual(int((px > -100).sum()), 1)
+
+    def test_pixel_and_axis_agree(self):
+        for x in (0, 100, 639):
+            axis = sp.pixel_to_axis(x, 640, -5000, 5000)
+            self.assertEqual(int(sp.axis_to_pixel(axis, 640, -5000, 5000)), x)
+
+
+class TuningTests(unittest.TestCase):
+    def test_passbands_as_drawn(self):
+        self.assertEqual(sp.passband_marker(sp.MODE_USB, 2500, 700), (0, 2500))
+        self.assertEqual(sp.passband_marker(sp.MODE_DIGI, 3200, 700), (0, 3200))
+        self.assertEqual(sp.passband_marker(sp.MODE_LSB, 2500, 700), (-2500, 0))
+        self.assertEqual(sp.passband_marker(sp.MODE_CW, 300, 700), (550, 850))
+        self.assertEqual(sp.passband_marker(sp.MODE_CWR, 300, 700), (-850, -550))
+        self.assertEqual(sp.passband_marker(sp.MODE_AM, 6000, 700), (-3000, 3000))
+
+    def test_a_click_puts_the_signal_where_the_radio_expects_it(self):
+        # USB: the clicked frequency becomes the dial
+        self.assertEqual(sp.click_to_dial(7_041_910, 1234, sp.MODE_USB, 700), 7_043_140)
+        # CW: a station on the dial shows 700 Hz up, so a click 700 Hz up leaves the dial alone
+        self.assertEqual(sp.click_to_dial(7_041_910, 700, sp.MODE_CW, 700), 7_041_910)
+        self.assertEqual(sp.click_to_dial(7_041_910, 1700, sp.MODE_CW, 700), 7_042_910)
+        # CWR mirrors it
+        self.assertEqual(sp.click_to_dial(7_041_910, -700, sp.MODE_CWR, 700), 7_041_910)
+        self.assertEqual(sp.click_to_dial(7_041_910, 3, sp.MODE_USB, 700), 7_041_910)   # rounds to 10 Hz
+
+    def test_unknown_offset_counts_as_zero(self):
+        self.assertEqual(sp.click_to_dial(7_000_000, 500, sp.MODE_CW, None), 7_000_500)
+
+    def test_ticks_are_round_frequencies(self):
+        marks = sp.ticks(7_041_910, -12000, 12000, 640)
+        labels = [m[1] for m in marks]
+        self.assertEqual(labels, ["7030.0", "7035.0", "7040.0", "7045.0", "7050.0"])
+        xs = [m[0] for m in marks]
+        self.assertEqual(xs, sorted(xs))
+        zoom = sp.ticks(7_041_910, -2000, 2000, 640)
+        self.assertEqual([m[1] for m in zoom], ["7040.0", "7040.5", "7041.0", "7041.5", "7042.0",
+                                                 "7042.5", "7043.0", "7043.5"])
+
+
+class DisplayTests(unittest.TestCase):
+    def make(self, view="12 kHz"):
+        return sp.Display(320, 60, 80, view)
+
+    def test_image_has_the_trace_over_the_waterfall(self):
+        d = self.make()
+        s = sp.Spectrum()
+        s.feed(tone(sp.DIAL_HZ + 2000, seconds=1.0, amp=0.1, noise=0.001))
+        img = d.step(s.take(), 7_041_910, sp.MODE_USB, 2500, 700, 700)
+        self.assertEqual(img.shape, (140, 320, 3))
+        self.assertEqual(img.dtype, np.uint8)
+        self.assertGreater(int(img[60:70].sum()), 0)                # waterfall row 0 has data
+
+    def test_a_signal_gets_the_same_column_in_trace_and_waterfall(self):
+        d = self.make()
+        s = sp.Spectrum()
+        s.feed(tone(sp.DIAL_HZ + 2000, seconds=1.0, amp=0.1, noise=0.001))
+        d.step(s.take(), 7_041_910, sp.MODE_USB, 2500, 700, 700)
+        want = int(sp.axis_to_pixel(2000, 320, -12000, 12000))
+        self.assertAlmostEqual(int(np.argmax(d.fall.rows[0])), want, delta=2)
+        self.assertAlmostEqual(int(np.argmax(d.trace)), want, delta=2)
+
+    def test_the_waterfall_restarts_when_the_dial_moves_or_the_view_changes(self):
+        d = self.make()
+        s = sp.Spectrum()
+        s.feed(tone(sp.DIAL_HZ + 2000, seconds=0.5, amp=0.1, noise=0.001))
+        d.step(s.take(), 7_041_910, sp.MODE_USB, 2500, 700, 700)
+        self.assertGreater(int(d.fall.rows.sum()), 0)
+        d.step([], 7_042_000, sp.MODE_USB, 2500, 700, 700)
+        self.assertEqual(int(d.fall.rows.sum()), 0)
+        s.feed(tone(sp.DIAL_HZ + 2000, seconds=0.5, amp=0.1, noise=0.001))
+        d.step(s.take(), 7_042_000, sp.MODE_USB, 2500, 700, 700)
+        d.set_view("5 kHz")
+        self.assertEqual(int(d.fall.rows.sum()), 0)
+        with self.assertRaises(ValueError):
+            d.set_view("1 MHz")
+
+    def test_no_data_draws_an_empty_display(self):
+        d = self.make()
+        img = d.step([], 7_000_000, sp.MODE_CW, 300, 700, 700)
+        self.assertEqual(img.shape, (140, 320, 3))
+
+    def test_dial_column_follows_the_cw_offset(self):
+        d = self.make()
+        self.assertAlmostEqual(d.dial_column(sp.MODE_USB, 700), 160, delta=0.5)
+        self.assertAlmostEqual(d.dial_column(sp.MODE_CW, 700), 160 + 700 / 24000 * 320, delta=0.5)
+        self.assertAlmostEqual(d.dial_column(sp.MODE_CWR, 700), 160 - 700 / 24000 * 320, delta=0.5)
+
+    def test_passband_is_shaded_in_the_trace(self):
+        levels = np.zeros(100)
+        img = sp.trace_rgb(levels, 20, shade=(40, 59))
+        self.assertTrue((img[0, 50] == sp.SHADE).all())
+        self.assertTrue((img[0, 10] == sp.BACK).all())
+
+    def test_ppm_header_and_size(self):
+        img = np.zeros((4, 6, 3), dtype=np.uint8)
+        data = sp.ppm(img)
+        self.assertTrue(data.startswith(b"P6\n6 4\n255\n"))
+        self.assertEqual(len(data), len(b"P6\n6 4\n255\n") + 4 * 6 * 3)
+
+    def test_levels_follow_the_noise_floor(self):
+        lv = sp.AutoLevel()
+        quiet = np.full(100, -100.0)
+        for _ in range(200):
+            out = lv.levels(quiet)
+        self.assertLess(float(out.max()), 0.2)
+        loud = quiet.copy()
+        loud[10] = -60
+        self.assertGreater(float(lv.levels(loud)[10]), 0.5)
+
+
+class FakeStream:
+    def __init__(self, **kw):
+        self.kw = kw
+        self.started = self.closed = False
+
+    def start(self):
+        self.started = True
+
+    def stop(self):
+        pass
+
+    def close(self):
+        self.closed = True
+
+
+class FakeSd:
+    def __init__(self, names=(("Microphone", 1, 0), ("QMX Transceiver", 2, 0), ("QMX Transceiver", 2, 1))):
+        self.names = names
+        self.stream = None
+
+    def query_hostapis(self):
+        return [{"name": "MME"}, {"name": "Windows WASAPI"}]
+
+    def query_devices(self):
+        return [{"name": n, "max_input_channels": ch, "hostapi": api} for n, ch, api in self.names]
+
+    def InputStream(self, **kw):
+        self.stream = FakeStream(**kw)
+        return self.stream
+
+
+class CaptureTests(unittest.TestCase):
+    def test_finds_the_qmx_input_and_prefers_wasapi(self):
+        self.assertEqual(find_input(FakeSd()), 2)
+
+    def test_no_qmx_device_is_an_error(self):
+        with self.assertRaises(IqError):
+            find_input(FakeSd(names=(("Microphone", 1, 0),)))
+        with self.assertRaises(IqError):
+            find_input(FakeSd(names=(("QMX Transceiver", 0, 0),)))      # output only
+
+    def test_samples_reach_the_spectrum(self):
+        sd = FakeSd()
+        cap = IqCapture(sd=sd)
+        cap.start()
+        self.assertTrue(cap.running)
+        self.assertEqual(sd.stream.kw["samplerate"], 48000)
+        self.assertEqual(sd.stream.kw["channels"], 2)
+        z = tone(sp.DIAL_HZ + 1000, seconds=0.5)
+        data = np.column_stack((z.real, z.imag)).astype("float32")
+        for i in range(0, len(data), 2048):
+            sd.stream.kw["callback"](data[i:i + 2048], 2048, None, None)
+        import time
+        end = time.monotonic() + 3
+        frames = []
+        while time.monotonic() < end and len(frames) < 5:
+            frames += cap.spectrum.take()
+            time.sleep(0.01)
+        cap.stop()
+        self.assertGreaterEqual(len(frames), 5)
+        self.assertFalse(cap.running)
+        self.assertTrue(sd.stream.closed)
+        self.assertAlmostEqual(cap.peak, 0.5, delta=0.01)
+        self.assertAlmostEqual(peak_axis_hz(frames[-1], "12 kHz"), 1000, delta=60)
+
+    def test_a_device_that_will_not_open_is_reported(self):
+        class Broken(FakeSd):
+            def InputStream(self, **kw):
+                raise OSError("device busy")
+        cap = IqCapture(sd=Broken())
+        with self.assertRaises(IqError):
+            cap.start()
+        self.assertFalse(cap.running)
+
+
+if __name__ == "__main__":
+    unittest.main()

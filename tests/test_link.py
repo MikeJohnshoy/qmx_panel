@@ -110,11 +110,11 @@ class LinkTests(unittest.TestCase):
 
     def test_only_listed_commands_can_be_sent(self):
         link = RadioLink(lambda: "COM9", factory=Fake())
-        for bad in ("Q9 1;", "TA1500;", "MD8;", "MD9;", "MD4;", "FA7030000;", "ID;",
+        for bad in ("Q9 2;", "Q91;", "Q9;", "TA1500;", "MD8;", "MD9;", "MD4;", "FA7030000;", "ID;",
                     "FA00007030000;\r", "FA00007030000;\n", "TX", "KY CQ;", "RX;;"):
             with self.assertRaises(ValueError, msg=bad):
                 link.send(bad)
-        for ok in ("FA00007030000;", "MD3;", "BU;", "BD;", "TX;", "RX;"):
+        for ok in ("FA00007030000;", "MD3;", "BU;", "BD;", "TX;", "RX;", "Q9 0;", "Q9 1;"):
             self.assertTrue(ALLOWED.fullmatch(ok), ok)
         with self.assertRaises(ValueError):
             link.set_mode(8)
@@ -206,6 +206,47 @@ class LinkTests(unittest.TestCase):
             link.stop()
         self.assertNotIn(b"\r", b"".join(f.keys))
         self.assertTrue(f.cat_log)
+
+    def test_iq_mode_is_switched_read_back_and_restored(self):
+        f = Fake()
+        f.state["Q9"] = "0"
+        f.mm["cw|cw offset"] = "650"
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().iq is False and link.status().cw_offset == 650))
+            link.set_iq(True)
+            self.assertTrue(wait_for(lambda: link.status().iq is True))
+            self.assertEqual(f.state["Q9"], "1")
+        finally:
+            link.stop()
+        self.assertEqual(f.state["Q9"], "0")                 # stop() put the radio's USB audio back
+
+    def test_turning_iq_off_is_final_and_a_radio_already_in_iq_stays_there(self):
+        f = Fake()
+        f.state["Q9"] = "0"
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().iq is False))
+            link.set_iq(True)
+            self.assertTrue(wait_for(lambda: link.status().iq is True))
+            link.set_iq(False)
+            self.assertTrue(wait_for(lambda: link.status().iq is False))
+            f.state["Q9"] = "1"                              # the operator switched it on at the radio
+            self.assertTrue(wait_for(lambda: link.status().iq is True))
+            link.set_iq(True)
+        finally:
+            link.stop()
+        self.assertEqual(f.state["Q9"], "1")                 # it was already on before the panel's switch
+
+    def test_a_stopped_link_leaves_iq_alone_if_the_panel_never_set_it(self):
+        f = Fake()
+        f.state["Q9"] = "1"
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().iq is True))
+        finally:
+            link.stop()
+        self.assertNotIn("Q9 0", f.cat_log)
 
 
 if __name__ == "__main__":
