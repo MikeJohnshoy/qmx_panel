@@ -47,8 +47,10 @@ the PC speakers work on a QMX+.
 - Band and mode are drop-down lists beside the frequency. Choosing a band returns to
   the last frequency used on it, or to its FT8 frequency (160 m to 6 m). Modes: LSB,
   USB, CW, AM, DIGI, CWR.
-- In CW and CWR the keyer speed (- and +, `KS`, 5 to 60 WPM, the panel's own limit)
-  and a "CW filter..." button appear. The button opens the filter map: a dot for each
+- In CW and CWR the keyer speed (- and +, `KS`, 5 to 60 WPM, the panel's own limit),
+  the keyer mode (a drop-down: Iambic A, Iambic B, Ultimatic or Straight, the radio's
+  `CW Keyer` menu row, set with `MM` and `MU`; built and tested on a fake radio only,
+  not yet tried on the QMX+) and a "CW filter..." button appear. The button opens the filter map: a dot for each
   of the QMX+'s 54 CW filters (passband down, center across; the table is in the design
   study). Click a dot and the window closes. The panel sets the CW passband and then
   the CW center through the radio's `MM` menu command and applies them with `MU`.
