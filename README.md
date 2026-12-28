@@ -80,6 +80,11 @@ password, so use a trusted network only).
   keys its amplifier only when the audio peaks above about 80% of full scale. This
   scales the client's audio so its peaks sit near full scale. Untick it to send the
   client's level unchanged.
+- **Windows volume:** set the playback volume of "Digital Audio Interface (QMX
+  Transceiver)" to 100% (Sound settings, Playback, Properties, Levels). Windows
+  scales the audio by that volume, and the QMX+ in DIGI keys its amplifier only
+  when the audio peaks above about 80% of full scale. A volume of 25% gave 0 W
+  from both the panel and the bench tool, while the TA command still gave 5.7 W.
 - **Transmit audio and the transmitter** both need "Allow transmit" ticked. When a
   client unkeys, the panel lets queued audio play (up to 1 s) before it sends RX.
   Test transmit into a dummy load first.
