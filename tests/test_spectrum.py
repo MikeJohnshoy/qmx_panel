@@ -337,5 +337,37 @@ class CaptureTests(unittest.TestCase):
         self.assertFalse(cap.running)
 
 
+class FinerBinsTests(unittest.TestCase):
+    def test_the_block_size_can_change_and_the_hop_stays(self):
+        spec = sp.Spectrum()
+        n = 8192
+        spec.feed(np.zeros(n, dtype=np.complex64) + 0j)
+        frames = spec.take()
+        self.assertTrue(all(len(f) == 4096 for f in frames))
+        spec.set_nfft(16384)
+        self.assertEqual(spec.take(), [])                      # frames of the old size are dropped
+        spec.feed(np.zeros(16384 + 2048, dtype=np.complex64))
+        frames = spec.take()
+        self.assertEqual([len(f) for f in frames], [16384, 16384])
+        self.assertEqual(spec.hop, 2048)
+
+    def test_narrow_views_use_finer_bins(self):
+        self.assertEqual(sp.VIEW_NFFT["2 kHz"], 16384)
+        self.assertEqual(sp.VIEW_NFFT["5 kHz"], 8192)
+        self.assertEqual(set(sp.VIEW_NFFT), set(sp.VIEWS))
+        spec = sp.Spectrum(nfft=16384, hop=2048)
+        t = np.arange(16384 * 2) / sp.RATE
+        spec.feed(np.exp(2j * np.pi * (sp.DIAL_HZ + 300) * t).astype(np.complex64))
+        px = sp.to_pixels(spec.take()[-1], -2000, 2000, 1000)
+        self.assertAlmostEqual((int(np.argmax(px)) + 0.5) * 4 - 2000, 300, delta=8)
+
+    def test_the_display_can_change_width(self):
+        d = sp.Display(640, 50, 40)
+        d.resize(1000)
+        img = d.step([], 7_074_000, sp.MODE_DIGI, 3200, 700, 700)
+        self.assertEqual(img.shape[1], 1000)
+        self.assertEqual(d.fall.rows.shape, (40, 1000))
+
+
 if __name__ == "__main__":
     unittest.main()

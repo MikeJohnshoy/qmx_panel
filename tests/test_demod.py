@@ -42,7 +42,8 @@ def make(mode, width, center=700, **kw):
 class BandTests(unittest.TestCase):
     def test_bands(self):
         self.assertEqual(demod.band_for(MODE_USB, 2500, 700), (50, 2500))
-        self.assertEqual(demod.band_for(MODE_DIGI, 3200, 700), (50, 3200))
+        self.assertEqual(demod.band_for(MODE_DIGI, 3200, 700), (300, 3000))
+        self.assertEqual(demod.band_for(MODE_DIGI, 0, 700), (300, 3000))
         self.assertEqual(demod.band_for(MODE_LSB, 2500, 700), (-2500, -50))
         self.assertEqual(demod.band_for(MODE_CW, 300, 700), (550, 850))
         self.assertEqual(demod.band_for(MODE_CWR, 300, 700), (-850, -550))
@@ -80,10 +81,12 @@ class SidebandTests(unittest.TestCase):
         unwanted = level(run(make(MODE_LSB, 2500), carrier(DIAL_HZ + 1500)))
         self.assertLess(unwanted, level(out) / 300)
 
-    def test_digi_passes_3_khz(self):
-        out = run(make(MODE_DIGI, 3200), carrier(DIAL_HZ + 3000))
-        self.assertAlmostEqual(spectrum_peak(out)[0], 3000, delta=3)
+    def test_digi_keeps_300_to_3000_whatever_the_radios_width(self):
+        out = run(make(MODE_DIGI, 3200), carrier(DIAL_HZ + 2800))
+        self.assertAlmostEqual(spectrum_peak(out)[0], 2800, delta=3)
         self.assertGreater(level(out), 0.05)
+        for hz, ratio in ((50, 8), (3500, 50)):                 # the low edge is soft, the high edge steep
+            self.assertLess(level(run(make(MODE_DIGI, 3200), carrier(DIAL_HZ + hz))), level(out) / ratio, hz)
 
     def test_usb_stops_above_its_width(self):
         wanted = level(run(make(MODE_USB, 2500), carrier(DIAL_HZ + 2000)))
