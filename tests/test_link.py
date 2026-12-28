@@ -249,6 +249,31 @@ class LinkTests(unittest.TestCase):
         self.assertNotIn("Q9 0", f.cat_log)
 
 
+class KeyerModeTests(unittest.TestCase):
+    def test_keyer_mode_is_read_and_set(self):
+        f = Fake()
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().keyer_mode == "Ultimatic"))
+            link.set_keyer_mode("iambic b")
+            self.assertTrue(wait_for(lambda: link.status().keyer_mode == "IAMBIC B"))
+        finally:
+            link.stop()
+        self.assertIn(("CW|CW Keyer|Keyer mode", "IAMBIC B"),
+                      f.mm_sets)
+
+    def test_only_the_four_keyer_modes_are_sent(self):
+        link = started(Fake())
+        try:
+            with self.assertRaises(ValueError):
+                link.set_keyer_mode("Bug")
+        finally:
+            link.stop()
+        self.assertTrue(ALLOWED.fullmatch("MMCW|CW Keyer|Keyer mode=Straight;"))
+        self.assertFalse(ALLOWED.fullmatch("MMCW|CW Keyer|Keyer mode=Bug;"))
+        self.assertFalse(ALLOWED.fullmatch("MMCW|CW Keyer|Keyer swap=YES;"))
+
+
 class RitTests(unittest.TestCase):
     def check(self, relative):
         f = Fake()

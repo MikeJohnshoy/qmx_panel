@@ -28,7 +28,7 @@ class FakeQMX:
         self.rit_on = False
         self.rit_relative = False          # "CAT RU and RD": RU and RD move the offset instead of setting it
         self.if_format = True              # False: IF is not understood
-        self.mm = {"cw|cw passband": "300", "cw|cw center": "700"}   # menu rows by lower-case path
+        self.mm = {"cw|cw passband": "300", "cw|cw center": "700", "cw|cw keyer|keyer mode": "Ultimatic"}   # menu rows by lower-case path
         self.mm_sets = []                  # (path, value) from MM sets
         self.cat_log = []                  # every CAT command received
         self.tree = json.loads(DATA.read_text())["root"]
