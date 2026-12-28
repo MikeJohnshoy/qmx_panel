@@ -30,10 +30,11 @@ RETRY_S = 2.5                            # wait this long before asking the radi
 
 
 class PanadapterView(ttk.Frame):
-    def __init__(self, master, link, tune, capture=None, **kw):
+    def __init__(self, master, link, tune, capture=None, tune_rx=None, **kw):
         super().__init__(master, **kw)
         self.link = link
         self.tune = tune                 # called with a dial frequency in Hz
+        self.tune_rx = tune_rx           # called with a receive frequency in Hz when RIT is on
         self.capture = capture or IqCapture()
         self.width = WIDTH
         self.display = spectrum.Display(WIDTH, TRACE_H, FALL_H)
@@ -254,7 +255,11 @@ class PanadapterView(ttk.Frame):
         st = self.link.status()
         if not self.on.get() or st.freq is None or e.y < LABEL_H:
             return
-        self.tune(self._axis_dial(e.x, st))
+        hz = self._axis_dial(e.x, st)
+        if st.rit_on and self.tune_rx is not None:
+            self.tune_rx(hz)             # RIT on: listen to the signal, the transmit frequency stays
+        else:
+            self.tune(hz)
 
     def _motion(self, e):
         st = self.link.status()
@@ -307,7 +312,8 @@ class PanadapterView(ttk.Frame):
                     self.capture.start()
                 except IqError as e:
                     self.msg.set(str(e))
-        img = self.display.step(frames, st.freq, st.mode, st.width_hz, st.cw_center, st.cw_offset)
+        rit = st.rit_hz if st.rit_on and st.rit_hz else 0
+        img = self.display.step(frames, st.freq, st.mode, st.width_hz, st.cw_center, st.cw_offset, rit_hz=rit)
         self.photo.configure(data=spectrum.ppm(img))
         self._decorate(st)
 
@@ -322,3 +328,9 @@ class PanadapterView(ttk.Frame):
         x = self.display.dial_column(st.mode, st.cw_offset)
         if 0 <= x <= self.width:
             c.create_line(x, LABEL_H, x, LABEL_H + TRACE_H + FALL_H, fill=theme.AMBER, tags="dyn")
+        if st.rit_on and st.rit_hz:
+            x = self.display.rit_column(st.rit_hz, st.mode, st.cw_offset)
+            if 0 <= x <= self.width:
+                c.create_line(x, LABEL_H, x, LABEL_H + TRACE_H + FALL_H, fill=theme.RIT_GREEN, tags="dyn")
+                c.create_text(min(x + 4, self.width - 24), LABEL_H + 2, text="RX", anchor="nw",
+                              fill=theme.RIT_GREEN, font=("TkDefaultFont", 9, "bold"), tags="dyn")

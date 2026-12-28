@@ -12,13 +12,16 @@ PLACEHOLDER = "-.---.---"
 
 class FreqDisplay(tk.Frame):
     def __init__(self, master, on_step, font, **kw):
-        super().__init__(master, bg=theme.INSET, padx=14, pady=4, **kw)
+        kw.setdefault("padx", 14)
+        kw.setdefault("pady", 4)
+        super().__init__(master, bg=theme.INSET, **kw)
         self.on_step = on_step               # called with (place, direction)
         self.font = font
         self.text = None
         self.labels = []                     # (label, place or None)
         self.hover = None                    # place under the pointer
         self.selected = None                 # place chosen by a click
+        self.dim = False                     # shown in muted colors (RIT off, for the RX display)
         self.configure(takefocus=True, highlightthickness=0)
         self.bind("<Up>", lambda _e: self._key_step(1))
         self.bind("<Down>", lambda _e: self._key_step(-1))
@@ -75,11 +78,17 @@ class FreqDisplay(tk.Frame):
         self.selected = min(max(cur + delta, min(places)), max(places))
         self._paint()
 
+    def set_dim(self, dim):
+        if dim != self.dim:
+            self.dim = dim
+            self._paint()
+
     def _paint(self):
+        rest = theme.DIM if self.dim else theme.TRACE
         for lbl, place in self.labels:
             if place is not None and place == self.hover:
                 lbl.config(bg=theme.TILE_HI, fg=theme.TEXT)
             elif place is not None and place == self.selected:
                 lbl.config(bg=theme.ACCENT, fg=theme.ACCENT_INK)
             else:
-                lbl.config(bg=theme.INSET, fg=theme.TRACE)
+                lbl.config(bg=theme.INSET, fg=rest)

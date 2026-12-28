@@ -9,11 +9,15 @@ from .filter_map import FilterMap
 from .freq_display import FreqDisplay
 from .panadapter import PanadapterView
 from .bands import BANDS, band_ft8, band_of, format_frequency, parse_frequency, stepped
-from .link import MODES
+from .link import MODES, RIT_MAX, RIT_STEPS
 
 CW_MODES = (3, 7)                            # CW and CWR
 BAND_NAMES = tuple(f"{name} m" for name, *_ in BANDS)
 MODE_CODES = {name: code for code, name in MODES.items()}
+
+
+def _step_text(hz):
+    return f"{hz // 1000} kHz" if hz >= 1000 else f"{hz} Hz"
 
 STEPS = (10, 100, 500, 1000)                 # Hz per tuning click until the radio's own list is known
 SM_FULL = 80                                 # dB: the right end of the S-meter bar
@@ -77,6 +81,28 @@ class PanelView(ttk.Frame):
         ttk.Button(tune, text="Set", command=self.go_to).pack(side="left", padx=4)
         ttk.Label(tune, text="kHz or MHz", style="Muted.TLabel").pack(side="left")
 
+        rit = ttk.Frame(self)
+        rit.pack(fill="x", padx=12, pady=(2, 4))
+        ttk.Label(rit, text="RX").pack(side="left")
+        self.rx_disp = FreqDisplay(rit, self.rit_digit_tune, font=(mono, 22, "bold"), padx=8, pady=1)
+        self.rx_disp.pack(side="left", padx=(6, 18))
+        ttk.Label(rit, text="TX").pack(side="left")
+        self.tx_disp = FreqDisplay(rit, self.digit_tune, font=(mono, 22, "bold"), padx=8, pady=1)
+        self.tx_disp.pack(side="left", padx=(6, 18))
+        self.rit_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(rit, text="RIT", variable=self.rit_var, command=self._rit_toggled).pack(side="left")
+        ttk.Button(rit, text="Clear", width=6, command=self.link.clear_rit).pack(side="left", padx=(6, 2))
+        ttk.Label(rit, text="RIT", style="Muted.TLabel").pack(side="left", padx=(14, 2))
+        ttk.Button(rit, text="-", width=3, command=lambda: self.rit_step(-1)).pack(side="left", padx=(4, 2))
+        ttk.Button(rit, text="+", width=3, command=lambda: self.rit_step(1)).pack(side="left", padx=2)
+        ttk.Label(rit, text="step", style="Muted.TLabel").pack(side="left", padx=(8, 2))
+        self.rit_step_var = tk.StringVar(value="100 Hz")
+        self.rit_step_box = ttk.Combobox(rit, textvariable=self.rit_step_var, state="readonly", width=7,
+                                         values=[_step_text(h) for h in RIT_STEPS.values()])
+        self.rit_step_box.pack(side="left")
+        self.rit_step_box.bind("<<ComboboxSelected>>", self._rit_step_chosen)
+        self.rit_target = None                   # (offset, deadline): a RIT request the radio has not shown yet
+
         row = ttk.Frame(self)
         row.pack(fill="x", padx=12, pady=6)
         self.cw_box = ttk.Frame(row)
@@ -94,7 +120,7 @@ class PanelView(ttk.Frame):
         self.filter_map = None                   # made when the pop-up is open
         self.filter_win = None
 
-        self.panadapter = PanadapterView(self, link, self._tune)
+        self.panadapter = PanadapterView(self, link, self._tune, tune_rx=self._rx_to)
         self.panadapter.pack(fill="x", padx=12, pady=4)
 
         meters = ttk.Frame(self)
@@ -191,6 +217,63 @@ class PanelView(ttk.Frame):
         if base is None:
             return
         self._tune(stepped(base, place, direction))
+
+    # ---- RIT: the RX display tunes the offset, the TX display tunes the VFO
+    def _rit_now(self):
+        """(offset, on) as the panel shows them: a request not yet confirmed counts."""
+        st = self.link.status()
+        if self.rit_target and time.monotonic() < self.rit_target[1]:
+            return self.rit_target[0], True
+        self.rit_target = None
+        return st.rit_hz or 0, bool(st.rit_on)
+
+    def _set_rit(self, hz):
+        try:
+            self.link.set_rit(hz)
+        except ValueError as e:
+            self.note(str(e))
+            return
+        self.rit_target = (hz, time.monotonic() + 1.5)
+
+    def rit_digit_tune(self, place, direction):
+        base = self.target if self.target is not None else self.freq
+        if base is None or self.link.status().rit_hz is None:
+            return
+        offset, _on = self._rit_now()
+        rx = stepped(base + offset, place, direction)
+        self._rx_to(rx)
+
+    def _rx_to(self, rx_hz):
+        """Listen at this frequency: the RIT offset from the VFO (the VFO stays where it is)."""
+        base = self.target if self.target is not None else self.freq
+        if base is None:
+            return
+        offset = rx_hz - base
+        if abs(offset) > RIT_MAX:
+            self.note(f"RIT reaches {RIT_MAX} Hz either way: tune the VFO instead")
+            return
+        self._set_rit(offset)
+
+    def rit_step(self, direction):
+        offset, _on = self._rit_now()
+        step = self.rit_step_hz
+        self._set_rit(max(-RIT_MAX, min(RIT_MAX, offset + direction * step)))
+
+    @property
+    def rit_step_hz(self):
+        for h in RIT_STEPS.values():
+            if _step_text(h) == self.rit_step_var.get():
+                return h
+        return 100
+
+    def _rit_step_chosen(self, _e):
+        try:
+            self.link.set_rit_step(self.rit_step_hz)
+        except ValueError as e:
+            self.note(str(e))
+
+    def _rit_toggled(self):
+        self.link.set_rit_on(self.rit_var.get())
 
     def _band_chosen(self, _e):
         self.jump(self.band_var.get().split()[0])
@@ -295,6 +378,17 @@ class PanelView(ttk.Frame):
         if var.get() != text:
             var.set(text)
 
+    def _show_rit(self, st):
+        offset, on = self._rit_now()
+        base = st.freq if self.target is None else self.target
+        self.tx_disp.set(base)
+        self.rx_disp.set(None if base is None else base + (offset if on else 0))
+        self.rx_disp.set_dim(not on)
+        if self.rit_var.get() != on:
+            self.rit_var.set(on)
+        if st.rit_step is not None and _step_text(st.rit_step) != self.rit_step_var.get():
+            self.rit_step_var.set(_step_text(st.rit_step))
+
     def refresh(self):
         st = self.link.status()
         band = band_of(st.freq) if st.freq else None
@@ -308,6 +402,7 @@ class PanelView(ttk.Frame):
                 self.last_in_band[band] = st.freq
         else:
             self.freq_disp.set(None)
+        self._show_rit(st)
         self._set_combo(self.band_var, self.band_box, f"{band} m" if band else "")
         self._set_combo(self.mode_var, self.mode_box, MODES.get(st.mode, ""))
         if st.mode in CW_MODES:

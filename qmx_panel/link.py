@@ -22,6 +22,7 @@ MODES = {1: "LSB", 2: "USB", 3: "CW", 5: "AM", 6: "DIGI", 7: "CWR"}
 WPM_MIN, WPM_MAX = 5, 60          # the panel offers these; the radio's own limits are not documented
 # The MM commands set only the CW passband and CW center; MU applies them.
 ALLOWED = re.compile(r"(FA\d{11}|MD[123567]|KS\d{3}|BU|BD|TX|RX|MU|Q9 [01]"
+                     r"|RT[01]|RC|RR[45678]|R[UD]\d{3,4}"                      # RIT: on/off, clear, step, offset
                      r"|MMCW\|CW passband=(?:50|100|150|200|250|300|400|500)"
                      r"|MMCW\|CW center=\d{3});")                             # used with fullmatch
 
@@ -35,6 +36,12 @@ _Q9 = re.compile(r"^Q9([01]);$")
 _MM = re.compile(r"^MM(\d+);$")
 _PC = re.compile(r"^PC(\d+);$")
 _SW = re.compile(r"^SW(\d+);$")
+_RR = re.compile(r"^RR(\d);$")
+_RT = re.compile(r"^RT([01]);$")
+_IF = re.compile(r"^IF\d{11}\s*([+-]\d{4})([01])")      # the RIT offset and status inside the IF reply
+
+RIT_MAX = 9999                                         # Hz either way
+RIT_STEPS = {8: 1, 7: 10, 6: 100, 5: 500, 4: 1000}     # RR code -> Hz
 
 MISSES_BEFORE_RECONNECT = 5
 
@@ -56,6 +63,9 @@ class Status:
     iq: Optional[bool] = None           # I/Q mode (Q9): the USB audio carries I/Q
     wpm: Optional[int] = None           # keyer speed, KS
     width_hz: Optional[int] = None      # receive filter width, FW (the radio's own, read only)
+    rit_on: Optional[bool] = None       # RIT, from IF (RT if IF is not understood)
+    rit_hz: Optional[int] = None        # the RIT offset, from IF
+    rit_step: Optional[int] = None      # RR, the RIT step in Hz
     stamp: float = 0.0
 
 
@@ -73,6 +83,8 @@ class RadioLink:
         self._status = Status()
         self._queue = []
         self._pending_fa = None
+        self._pending_rit = None             # a RIT offset to set, Hz
+        self._rit_relative = None            # RU and RD move the offset (True) or set it (False); not yet known (None)
         self._filter_due = True              # read the CW filter and I/Q mode at the next poll
         self._iq_restore = None              # the I/Q mode the radio had before the panel turned it on
         self._cycle = 0
@@ -156,6 +168,28 @@ class RadioLink:
 
     def set_tx(self, on):
         self.send("TX;" if on else "RX;")
+
+    def set_rit_on(self, on):
+        self.send(f"RT{int(bool(on))};")
+
+    def clear_rit(self):
+        """RC: the offset to zero and RIT off."""
+        self.send("RC;")
+
+    def set_rit_step(self, hz):
+        codes = {v: k for k, v in RIT_STEPS.items()}
+        if hz not in codes:
+            raise ValueError(f"{hz} Hz is not a RIT step (1, 10, 100, 500 or 1000)")
+        self.send(f"RR{codes[hz]};")
+        self._filter_due = True
+
+    def set_rit(self, hz):
+        """Set the RIT offset (turning RIT on). Latest request wins."""
+        hz = int(hz)
+        if abs(hz) > RIT_MAX:
+            raise ValueError(f"RIT reaches {RIT_MAX} Hz either way, not {hz}")
+        with self._lock:
+            self._pending_rit = hz
 
     def _log(self, text):
         if not self.log_path:
@@ -248,6 +282,55 @@ class RadioLink:
         except (serial.SerialException, OSError):
             pass
 
+    def _read_rit(self, cat):
+        """(offset in Hz, on) from the IF reply; (None, on from RT) when IF is not understood."""
+        m = _IF.match(self._ask(cat, "IF;") or "")
+        if m:
+            return int(m.group(1)), m.group(2) == "1"
+        rt = _num(_RT, self._ask(cat, "RT;"))
+        return None, None if rt is None else bool(rt)
+
+    def _rit_cmd(self, cat, cmd):
+        if not ALLOWED.fullmatch(cmd):
+            raise ValueError(f"the panel does not send {cmd!r}")
+        self._sent(cat, cmd)
+        time.sleep(0.05)
+
+    def _probe_rit(self, cat):
+        """The radio's "CAT RU and RD" setting makes RU and RD either set the
+        offset or move it. Two small RU steps tell which: the second one moves
+        a relative offset again and leaves an absolute one where it is."""
+        self._rit_cmd(cat, "RU001;")
+        first, _ = self._read_rit(cat)
+        self._rit_cmd(cat, "RU001;")
+        second, _ = self._read_rit(cat)
+        if first is None or second is None:
+            return None
+        if second == first + 1:
+            return True
+        if second == first:
+            return False
+        return None
+
+    def _apply_rit(self, cat, target):
+        cur, on = self._read_rit(cat)
+        if cur is None:
+            self._set_status(message="RIT: the radio's IF reply was not understood")
+            return
+        if not on:
+            self._rit_cmd(cat, "RT1;")
+        if self._rit_relative is None:
+            self._rit_relative = self._probe_rit(cat)
+            self._log(f"RU and RD move the offset: {self._rit_relative}")
+            cur, _ = self._read_rit(cat)
+            if self._rit_relative is None or cur is None:
+                self._set_status(message="RIT: could not tell whether RU and RD set or move the offset")
+                return
+        amount = target - cur if self._rit_relative else target
+        if self._rit_relative and amount == 0 or cur == target:
+            return
+        self._rit_cmd(cat, f"R{'U' if amount >= 0 else 'D'}{abs(amount):03d};")
+
     def _service(self, cat):
         with self._lock:
             queue, self._queue = self._queue, []
@@ -258,6 +341,10 @@ class RadioLink:
         if fa is not None:
             self._sent(cat, f"FA{fa:011d};")
             time.sleep(0.03)
+        with self._lock:
+            rit, self._pending_rit = self._pending_rit, None
+        if rit is not None:
+            self._apply_rit(cat, rit)
         self._cycle += 1
         if self._filter_due or self._cycle % 10 == 0:
             self._filter_due = False
@@ -266,6 +353,8 @@ class RadioLink:
             center = _num(_MM, self._ask_mm(cat, "MMCW|CW center;"))
             offset = _num(_MM, self._ask_mm(cat, "MMCW|CW offset;"))
             iq = _num(_Q9, self._ask(cat, "Q9;"))
+            rr = _num(_RR, self._ask(cat, "RR;"))
+            self._set_status(rit_step=RIT_STEPS.get(None if rr is None else int(rr)))
             self._set_status(cw_passband=None if band is None else int(band),
                              cw_center=None if center is None else int(center),
                              cw_offset=None if offset is None else int(offset),
@@ -278,6 +367,7 @@ class RadioLink:
         sm_raw = self._ask(cat, "SM;") or ""
         wpm = _num(_KS, self._ask(cat, "KS;"))
         width = _num(_FW, self._ask(cat, "FW;"))
+        rit_hz, rit_on = self._read_rit(cat)
         power = swr = None
         if tq == 1:
             power = _num(_PC, self._ask(cat, "PC;"), 10)
@@ -294,4 +384,5 @@ class RadioLink:
                          sm_raw=sm_raw, power_w=power, swr=swr, connected=True,
                          wpm=None if wpm is None else int(wpm),
                          width_hz=None if width is None else int(width),
+                         rit_hz=rit_hz, rit_on=rit_on,
                          message="connected")
