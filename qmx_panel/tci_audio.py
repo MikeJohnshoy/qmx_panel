@@ -344,13 +344,13 @@ class TciAudio:
                 return
             fmt = h["format"] if h["format"] in (INT16, INT24, INT32, FLOAT32) else FLOAT32
             x = decode(data[HEADER_BYTES:], fmt, h["length"])
-            left = x[0::2] if h["channels"] != 1 else x      # the left channel of stereo; mono as it is
+            left = x[0::2]                       # stereo is assumed (WSJT-X leaves the channels field unset); the left channel is used
             self._outstanding = max(0, self._outstanding - len(left))
             self._last_chrono = time.monotonic()
             st = self.tx_stats
             st["frames"] += 1
             st["samples"] += len(left)
-            st["format"] = f"{FORMAT_NAMES[fmt]}, {h['channels']} channel(s), {h['rate']} Hz"
+            st["format"] = f"{FORMAT_NAMES[fmt]}, {h['rate']} Hz"
             if len(left):
                 st["in_peak"] = max(st["in_peak"], float(np.max(np.abs(left))))
             if self.auto_level():
