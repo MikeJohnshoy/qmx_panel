@@ -29,6 +29,7 @@ class FakeQMX:
         self.rit_relative = False          # "CAT RU and RD": RU and RD move the offset instead of setting it
         self.if_format = True              # False: IF is not understood
         self.mm = {"cw|cw passband": "300", "cw|cw center": "700", "cw|cw keyer|keyer mode": "Ultimatic"}   # menu rows by lower-case path
+        self.tb = ""                       # decoded CW waiting to be read with TB
         self.mm_sets = []                  # (path, value) from MM sets
         self.cat_log = []                  # every CAT command received
         self.tree = json.loads(DATA.read_text())["root"]
@@ -88,6 +89,9 @@ class FakeQMX:
         elif c == "PC": r = "PC56" if self.state["TQ"] == "1" else "PC00"
         elif c == "SW": r = "SW111" if self.state["TQ"] == "1" else "SW"
         elif c == "MU": pass
+        elif c == "TB":
+            r = f"TB0{len(self.tb[:40]):02d}{self.tb[:40]}"
+            self.tb = self.tb[40:]
         elif c.startswith("MM") and "=" in c:
             path, value = c[2:].split("=", 1)
             self.mm_sets.append((path, value))

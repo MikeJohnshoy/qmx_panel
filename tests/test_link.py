@@ -249,6 +249,41 @@ class LinkTests(unittest.TestCase):
         self.assertNotIn("Q9 0", f.cat_log)
 
 
+class DecodedCwTests(unittest.TestCase):
+    def test_decoded_text_is_collected_in_cw_and_not_in_other_modes(self):
+        f = Fake()
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().mode == 3))
+            f.tb = "CQ CQ DE KB2ML"
+            self.assertTrue(wait_for(lambda: link.status().decoded == "CQ CQ DE KB2ML"))
+            f.tb = " K"
+            self.assertTrue(wait_for(lambda: link.status().decoded == "CQ CQ DE KB2ML K"))
+            link.clear_decoded()
+            self.assertEqual(link.status().decoded, "")
+            link.set_mode(2)
+            self.assertTrue(wait_for(lambda: link.status().mode == 2))
+            n = f.cat_log.count("TB")
+            f.tb = "HELLO"
+            time.sleep(0.5)
+            self.assertEqual(link.status().decoded, "")
+            self.assertEqual(f.cat_log.count("TB"), n)
+        finally:
+            link.stop()
+
+    def test_a_long_stretch_keeps_only_the_newest_text(self):
+        f = Fake()
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().mode == 3))
+            f.tb = "A" * 800
+            self.assertTrue(wait_for(lambda: f.tb == ""))
+            self.assertTrue(wait_for(lambda: len(link.status().decoded) == 600))
+        finally:
+            link.stop()
+        self.assertFalse(ALLOWED.fullmatch("TB;"))
+
+
 class KeyerModeTests(unittest.TestCase):
     def test_keyer_mode_is_read_and_set(self):
         f = Fake()
