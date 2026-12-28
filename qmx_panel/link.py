@@ -20,11 +20,13 @@ from .bands import MAX_HZ, MIN_HZ
 # which transmits.
 MODES = {1: "LSB", 2: "USB", 3: "CW", 5: "AM", 6: "DIGI", 7: "CWR"}
 WPM_MIN, WPM_MAX = 5, 60          # the panel offers these; the radio's own limits are not documented
-# The MM commands set only the CW passband and CW center; MU applies them.
+KEYER_MODES = ("IAMBIC A", "IAMBIC B", "Ultimatic", "Straight")
+# The MM commands set only the CW passband, CW center and Keyer mode; MU applies them.
 ALLOWED = re.compile(r"(FA\d{11}|MD[123567]|KS\d{3}|BU|BD|TX|RX|MU|Q9 [01]"
                      r"|RT[01]|RC|RR[45678]|R[UD]\d{3,4}"                      # RIT: on/off, clear, step, offset
                      r"|MMCW\|CW passband=(?:50|100|150|200|250|300|400|500)"
-                     r"|MMCW\|CW center=\d{3});")                             # used with fullmatch
+                     r"|MMCW\|CW center=\d{3}"
+                     r"|MMCW\|CW Keyer\|Keyer mode=(?:IAMBIC A|IAMBIC B|Ultimatic|Straight));")                             # used with fullmatch
 
 _FA = re.compile(r"^FA(\d{11});$")
 _MD = re.compile(r"^MD(\d);$")
@@ -34,6 +36,7 @@ _KS = re.compile(r"^KS(\d{3});$")
 _FW = re.compile(r"^FW(\d{4});$")
 _Q9 = re.compile(r"^Q9([01]);$")
 _MM = re.compile(r"^MM(\d+);$")
+_MM_TEXT = re.compile(r"^MM(.+);$")
 _PC = re.compile(r"^PC(\d+);$")
 _SW = re.compile(r"^SW(\d+);$")
 _RR = re.compile(r"^RR(\d);$")
@@ -60,6 +63,7 @@ class Status:
     cw_passband: Optional[int] = None   # the CW filter's width, MM
     cw_center: Optional[int] = None     # and its center
     cw_offset: Optional[int] = None     # the CW offset, MM
+    keyer_mode: Optional[str] = None    # the keyer mode, MM (one of KEYER_MODES)
     iq: Optional[bool] = None           # I/Q mode (Q9): the USB audio carries I/Q
     wpm: Optional[int] = None           # keyer speed, KS
     width_hz: Optional[int] = None      # receive filter width, FW (the radio's own, read only)
@@ -153,6 +157,16 @@ class RadioLink:
         for cmd in cmds:
             self.send(cmd)
         self._filter_due = True
+
+    def set_keyer_mode(self, name):
+        """Set the keyer mode (Iambic A or B, Ultimatic, Straight), applied with MU."""
+        for mode in KEYER_MODES:
+            if mode.lower() == str(name).lower():
+                self.send(f"MMCW|CW Keyer|Keyer mode={mode};")
+                self.send("MU;")
+                self._filter_due = True
+                return
+        raise ValueError(f"{name!r} is not a keyer mode the QMX+ has")
 
     def set_iq(self, on):
         """Switch the radio's USB audio between audio (Q9 0) and I/Q (Q9 1). The
@@ -352,12 +366,15 @@ class RadioLink:
             band = _num(_MM, self._ask_mm(cat, "MMCW|CW passband;"))
             center = _num(_MM, self._ask_mm(cat, "MMCW|CW center;"))
             offset = _num(_MM, self._ask_mm(cat, "MMCW|CW offset;"))
+            m = _MM_TEXT.match(self._ask_mm(cat, "MMCW|CW Keyer|Keyer mode;") or "")
+            keyer = next((k for k in KEYER_MODES if m and k.lower() == m.group(1).strip().lower()), None)
             iq = _num(_Q9, self._ask(cat, "Q9;"))
             rr = _num(_RR, self._ask(cat, "RR;"))
             self._set_status(rit_step=RIT_STEPS.get(None if rr is None else int(rr)))
             self._set_status(cw_passband=None if band is None else int(band),
                              cw_center=None if center is None else int(center),
                              cw_offset=None if offset is None else int(offset),
+                             keyer_mode=keyer,
                              iq=None if iq is None else bool(iq))
         misses = 0
         freq = _num(_FA, self._ask(cat, "FA;"))

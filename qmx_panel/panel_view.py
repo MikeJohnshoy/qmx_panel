@@ -9,7 +9,7 @@ from .filter_map import FilterMap
 from .freq_display import FreqDisplay
 from .panadapter import PanadapterView
 from .bands import BANDS, band_ft8, band_of, format_frequency, parse_frequency, stepped
-from .link import MODES, RIT_MAX, RIT_STEPS
+from .link import KEYER_MODES, MODES, RIT_MAX, RIT_STEPS
 
 CW_MODES = (3, 7)                            # CW and CWR
 BAND_NAMES = tuple(f"{name} m" for name, *_ in BANDS)
@@ -112,6 +112,13 @@ class PanelView(ttk.Frame):
         self.wpm_lbl = ttk.Label(self.cw_box, text="- WPM", width=8, anchor="center", font=(mono, 13))
         self.wpm_lbl.pack(side="left")
         ttk.Button(self.cw_box, text="+", width=3, command=lambda: self.wpm_step(1)).pack(side="left", padx=2)
+        ttk.Label(self.cw_box, text="Keyer", style="Muted.TLabel").pack(side="left", padx=(24, 6))
+        self.keyer_var = tk.StringVar(value="-")
+        self.keyer_box = ttk.Combobox(self.cw_box, textvariable=self.keyer_var, state="readonly", width=10,
+                                      values=list(KEYER_MODES))
+        self.keyer_box.pack(side="left")
+        self.keyer_box.bind("<<ComboboxSelected>>", self._keyer_chosen)
+        self.keyer_target = None                 # (mode, deadline): a request the radio has not shown yet
         self.filter_btn = ttk.Button(self.cw_box, text="CW filter...", command=self.open_filter_popup)
         self.filter_btn.pack(side="left", padx=(24, 8))
         ttk.Label(row, text="Filter", style="Muted.TLabel").grid(row=0, column=1, padx=(24, 6))
@@ -335,6 +342,29 @@ class PanelView(ttk.Frame):
             self.filter_check = None
             self.note(f"the radio shows {shown[0]} Hz centered on {shown[1]} Hz, not {wanted[0]} Hz on {wanted[1]} Hz")
 
+    def _keyer_chosen(self, _event=None):
+        mode = self.keyer_var.get()
+        try:
+            self.link.set_keyer_mode(mode)
+        except ValueError as e:
+            self.note(str(e))
+            return
+        self.keyer_target = (mode, time.monotonic() + 3.0)
+
+    def _show_keyer(self, st):
+        """The radio's keyer mode, except for 3 s after a choice, until the radio shows it."""
+        if self.keyer_target is not None:
+            mode, deadline = self.keyer_target
+            if st.keyer_mode == mode:
+                self.keyer_target = None
+            elif time.monotonic() < deadline:
+                return
+            else:
+                self.keyer_target = None
+                if st.keyer_mode is not None:
+                    self.note(f"the radio shows keyer mode {st.keyer_mode}, not {mode}")
+        self.keyer_var.set("-" if st.keyer_mode is None else st.keyer_mode)
+
     def wpm_step(self, delta):
         wpm = self.link.status().wpm
         if wpm is None:
@@ -418,6 +448,7 @@ class PanelView(ttk.Frame):
         else:
             self.filter_lbl.config(text="-" if st.width_hz is None else f"{st.width_hz} Hz wide (the radio's own)")
         self.wpm_lbl.config(text="- WPM" if st.wpm is None else f"{st.wpm} WPM")
+        self._show_keyer(st)
         self.state_lbl.config(text="TX" if st.tx else "RX" if st.tx is not None else "",
                               fg=theme.TX_RED if st.tx else theme.RIT_GREEN)
         self.ptt_btn.config(text="Unkey" if st.tx else "TX")
