@@ -370,26 +370,21 @@ class FinerBinsTests(unittest.TestCase):
 
 
 class RitDisplayTests(unittest.TestCase):
-    def test_the_rit_marker_is_the_rit_offset_from_the_dial_marker(self):
-        d = sp.Display(1000, 50, 40, view="5 kHz")                 # 10 Hz per column, the dial in the middle
-        dial = d.dial_column(sp.MODE_DIGI, 700)
-        self.assertAlmostEqual(d.rit_column(300, sp.MODE_DIGI, 700) - dial, 30.0, places=3)
-        self.assertAlmostEqual(d.rit_column(-250, sp.MODE_DIGI, 700) - dial, -25.0, places=3)
-        self.assertAlmostEqual(d.rit_column(300, sp.MODE_CW, 700) - d.dial_column(sp.MODE_CW, 700), 30.0, places=3)
+    def test_the_capture_follows_the_receive_frequency(self):
+        d = sp.Display(1000, 50, 40, view="5 kHz")                 # 10 Hz per column, the receive frequency in the middle
+        rx = d.rx_column(sp.MODE_DIGI, 700)
+        self.assertAlmostEqual(rx, 500.0, places=3)
+        self.assertAlmostEqual(d.dial_column(sp.MODE_DIGI, 700, 0), rx, places=3)
+        self.assertAlmostEqual(d.dial_column(sp.MODE_DIGI, 700, 300) - rx, -30.0, places=3)   # the dial is RIT below the receive frequency
+        self.assertAlmostEqual(d.dial_column(sp.MODE_DIGI, 700, -250) - rx, 25.0, places=3)
+        self.assertAlmostEqual(d.dial_column(sp.MODE_CW, 700, 300) - d.rx_column(sp.MODE_CW, 700), -30.0, places=3)
 
-    def test_the_passband_shade_moves_with_the_rit(self):
+    def test_labels_and_clicks_use_the_receive_frequency_as_the_reference(self):
+        # WWV on 15 MHz with the dial at 15.000 MHz and RIT +2000: the radio's baseband is centered on
+        # 15.002 MHz, so the carrier sits 2000 Hz below the receive marker.
         d = sp.Display(1000, 50, 40, view="5 kHz")
-        plain = d.step([], 7_074_000, sp.MODE_USB, 2000, 700, 700)
-        moved = d.step([], 7_074_000, sp.MODE_USB, 2000, 700, 700, rit_hz=500)
-        self.assertFalse(np.array_equal(plain, moved))
-        shade = np.array(sp.SHADE)
-        def span(img):
-            cols = np.where((img[5] == shade).all(axis=1))[0]
-            return cols.min(), cols.max()
-        a, b = span(plain), span(moved)
-        self.assertAlmostEqual(b[0] - a[0], 50, delta=1)
-        self.assertAlmostEqual(b[1] - a[1], 50, delta=1)
-
-
-if __name__ == "__main__":
-    unittest.main()
+        ref = 15_002_000
+        x = d.rx_column(sp.MODE_DIGI, 700) - 200                   # 2000 Hz left of the marker
+        axis = d.axis_at(x, sp.MODE_DIGI, 700)
+        self.assertEqual(sp.click_to_dial(ref, axis, sp.MODE_DIGI, 700), 15_000_000)
+        self.assertIn("15000.0", [t for _c, t in d.ticks(ref, sp.MODE_DIGI, 700)])
