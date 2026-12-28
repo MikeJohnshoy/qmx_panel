@@ -81,7 +81,7 @@ the digital-mode audio comes from qmx_panel's demodulator.
 | CW macros and typed text | `KY`; speed with `KS` (get and set, `KS012;` is 12 WPM) |
 | CW decode | The QMX's own decoder, read with `TB;` |
 | FT8 transmit | WSJT-X audio from TCI, played into the QMX USB audio input |
-| RIT | `RT`, `RU`, `RD`, `RC` |
+| RIT | `RT` on/off, `RU` and `RD` offset (set or move it, by the "CAT RU and RD" setting), `RC` clear, `RR` step, offset and state read from `IF` |
 | S-meter, power, SWR | `SM`, `PC`, `SW` |
 | Volume | PC volume for the speakers; `AG` for the QMX gain (0.25 dB units, `AG0144;` is 36 dB) |
 
@@ -200,10 +200,17 @@ the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
   CW and CWR, the Radio tab greyed out (`--radio-tab` turns it on), the panadapter on
   whenever the radio is connected and as wide as the window, with a larger FFT in the
   narrow views (16384 points at 2 kHz, 8192 at 5 kHz, 4096 otherwise; hop 2048).
+- RIT (2026-12-28, built, untried on the radio): RX and TX displays, RIT on/off, clear,
+  step (`RR`), digit tuning of the offset. The format of the radio's `IF` reply is taken
+  from the CAT manual (offset `+0200`, then the RIT status); if it does not match, RIT
+  stays off the panel. Whether `RU` and `RD` set or move the offset depends on a menu
+  setting, so the link probes it once with two `RU001;` steps. Assumed: the I/Q capture
+  does not follow the RIT (signals keep their place when the RIT changes), so the RX
+  marker is drawn RIT away from the dial. The audio made for Listen and TCI does not
+  follow the RIT yet.
 - Open: the CWR sign and the CW offset rule on a second band; whether `RX outside
   band` limits the capture near the band edges. Still to do from the 2026-12-28
-  list: RX and TX frequency displays with RIT, keyer mode and memories, the RIT
-  marker on the panadapter, and the Radio tab replacing the Terminal tab.
+  list: keyer mode and memories, and the Radio tab replacing the Terminal tab.
 
 ## 5. TCI
 
