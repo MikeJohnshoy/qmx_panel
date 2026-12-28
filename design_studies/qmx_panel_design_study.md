@@ -186,17 +186,24 @@ the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
 - **Receive audio** (`demod.py`, `audio_out.py`): the demodulator shifts the dial to
   zero (a quarter turn per sample at 48 ksps), keeps one band with a Kaiser FIR
   (60 dB down, at most 4095 taps, run with the FFT in blocks), and takes the real
-  part: USB and DIGI 50 Hz to the width, LSB the mirror, CW and CWR the passband
+  part: USB 50 Hz to the width, DIGI 300 to 3000 Hz (2026-12-28), LSB the mirror, CW and CWR the passband
   around the CW center (a signal on the dial comes out at the CW offset), AM the
   envelope without its average. The width is the radio's `FW`, the center the CW
-  center; an "own filter" (low, high audio Hz) replaces both (decision A of
-  2026-12-27). AGC (fast attack, 0.4 s decay) and a volume trim come after the
+  center. The demodulator can take an own filter (low, high audio Hz), but the panel
+  no longer offers one (2026-12-28). AGC (fast attack, 0.4 s decay) and a volume trim come after the
   filter; the output is muted during transmit. The filter delays the audio by half
   its length (up to about 40 ms). Playback uses a small buffer between the two
   sound clocks. The same audio goes to TCI clients next.
+- Panel layout (2026-12-28): digit tuning on the frequency display (wheel over a
+  digit, or click and arrow keys), band and mode as drop-down lists, the CW filter
+  map in a pop-up that closes on a choice, keyer speed and the filter button only in
+  CW and CWR, the Radio tab greyed out (`--radio-tab` turns it on), the panadapter on
+  whenever the radio is connected and as wide as the window, with a larger FFT in the
+  narrow views (16384 points at 2 kHz, 8192 at 5 kHz, 4096 otherwise; hop 2048).
 - Open: the CWR sign and the CW offset rule on a second band; whether `RX outside
-  band` limits the capture near the band edges; zoomed views use 11.7 Hz bins
-  (a larger FFT for CW zoom may be wanted).
+  band` limits the capture near the band edges. Still to do from the 2026-12-28
+  list: RX and TX frequency displays with RIT, keyer mode and memories, the RIT
+  marker on the panadapter, and the Radio tab replacing the Terminal tab.
 
 ## 5. TCI
 
