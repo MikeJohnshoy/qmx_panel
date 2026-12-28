@@ -6,11 +6,11 @@ for other programs.
 **Status: design and bench testing.** The window has a **Panel** tab (frequency,
 band, mode, transmit state), a **Terminal** tab (the QMX's own terminal menus,
 in a window) and a **Radio** outline tab. The Panel tab works on a QMX+
-(frequency, mode, band, steps, keyer speed; transmit and the S-meter bar are untried).
-TCI control (frequency, mode, PTT, keyer speed) works with Log4OM and WSJT-X
-(untried: PTT). The I/Q panadapter and listening through the PC speakers work on a
-QMX+. TCI audio (receive to the client, transmit to the radio) is built and tested
-only against a fake radio and fake sound devices; it is untried with WSJT-X or JTDX.
+(frequency, mode, band, steps, keyer speed; the S-meter bar is untried).
+TCI control (frequency, mode, PTT, keyer speed) and TCI audio work with WSJT-X on a
+QMX+: FT8 decodes, and transmit (Tune and several FT8 cycles) into a dummy load with
+good power. JTDX and Log4OM are untried. The I/Q panadapter and listening through
+the PC speakers work on a QMX+.
 
 ## Panel tab
 
@@ -88,6 +88,15 @@ password, so use a trusted network only).
 - **Transmit audio and the transmitter** both need "Allow transmit" ticked. When a
   client unkeys, the panel lets queued audio play (up to 1 s) before it sends RX.
   Test transmit into a dummy load first.
+- **Transmit audio device:** the panel plays transmit audio to the first of the QMX's
+  Windows playback devices that opens (WASAPI, then DirectSound, then MME, then
+  WDM-KS). The console line `TX audio goes to ...` names it. On one PC WASAPI
+  would not open and DirectSound worked, with good power.
+- **If you get 0 W:** the console shows `TX audio: N frames ..., client peak ...,
+  sent to the radio peak ...` after each transmission. Sent to the radio about 0.98
+  means the panel sent full-scale audio; then check the Windows volume above. The
+  TX button on the Panel tab only keys the radio and sends no audio, so in DIGI it
+  gives 0 W by itself. Use Tune in WSJT-X to test.
 - **Not in audio mode:** with TCI audio on, the radio stays in I/Q mode, so the
   panadapter is available. Its headphone audio stays normal.
 - **WSJT-X Improved or JTDX:** Settings, Radio: Rig "TCI Client RX1" (the exact
