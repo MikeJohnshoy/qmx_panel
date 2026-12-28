@@ -370,21 +370,48 @@ class FinerBinsTests(unittest.TestCase):
 
 
 class RitDisplayTests(unittest.TestCase):
-    def test_the_capture_follows_the_receive_frequency(self):
-        d = sp.Display(1000, 50, 40, view="5 kHz")                 # 10 Hz per column, the receive frequency in the middle
-        rx = d.rx_column(sp.MODE_DIGI, 700)
-        self.assertAlmostEqual(rx, 500.0, places=3)
-        self.assertAlmostEqual(d.dial_column(sp.MODE_DIGI, 700, 0), rx, places=3)
-        self.assertAlmostEqual(d.dial_column(sp.MODE_DIGI, 700, 300) - rx, -30.0, places=3)   # the dial is RIT below the receive frequency
-        self.assertAlmostEqual(d.dial_column(sp.MODE_DIGI, 700, -250) - rx, 25.0, places=3)
-        self.assertAlmostEqual(d.dial_column(sp.MODE_CW, 700, 300) - d.rx_column(sp.MODE_CW, 700), -30.0, places=3)
+    def test_the_dial_marker_stays_and_the_rx_marker_moves(self):
+        d = sp.Display(1000, 50, 40, view="5 kHz")                 # 10 Hz per column, the dial in the middle
+        dial = d.dial_column(sp.MODE_DIGI, 700)
+        self.assertAlmostEqual(dial, 500.0, places=3)
+        for rit in (300, -250, 2000):
+            self.assertAlmostEqual(d.dial_column(sp.MODE_DIGI, 700, rit), dial, places=3)
+            self.assertAlmostEqual(d.rx_column(sp.MODE_DIGI, 700, rit) - dial, rit / 10, places=3)
+        self.assertAlmostEqual(d.rx_column(sp.MODE_CW, 700, 300) - d.dial_column(sp.MODE_CW, 700, 300), 30.0, places=3)
 
-    def test_labels_and_clicks_use_the_receive_frequency_as_the_reference(self):
-        # WWV on 15 MHz with the dial at 15.000 MHz and RIT +2000: the radio's baseband is centered on
-        # 15.002 MHz, so the carrier sits 2000 Hz below the receive marker.
+    def test_a_carrier_on_the_dial_stays_centered_when_the_rit_changes(self):
+        # WWV on 15 MHz, dial 15.000 MHz. The radio's capture is centered on the receive frequency
+        # (dial plus RIT), so with RIT +2000 the carrier is 2000 Hz below the baseband's dial position.
+        for rit in (0, 2000, -1500):
+            d = sp.Display(1000, 50, 40, view="5 kHz")
+            spec = sp.Spectrum()
+            t = np.arange(8192) / sp.RATE
+            spec.feed((0.001 * np.exp(2j * np.pi * (sp.DIAL_HZ - rit) * t)).astype(np.complex64))
+            d.step(spec.take(), 15_000_000, sp.MODE_DIGI, 3200, 700, 700, rit_hz=rit)
+            top = np.where(d.trace > 0.99)[0]
+            peak = (top.min() + top.max()) / 2                     # the middle of the strongest columns
+            self.assertAlmostEqual(peak, 500, delta=3, msg=rit)
+
+    def test_the_view_slides_inside_the_shifted_capture(self):
+        d = sp.Display(1000, 50, 40, view="12 kHz")
+        lo, hi = d.span_for(sp.MODE_DIGI, 700, -3000)              # the capture ends 3000 Hz lower
+        self.assertEqual(hi, sp.CAPTURE_HIGH - 3000)
+        self.assertEqual(hi - lo, 24000)
+
+    def test_labels_and_clicks_are_relative_to_the_dial(self):
         d = sp.Display(1000, 50, 40, view="5 kHz")
-        ref = 15_002_000
-        x = d.rx_column(sp.MODE_DIGI, 700) - 200                   # 2000 Hz left of the marker
-        axis = d.axis_at(x, sp.MODE_DIGI, 700)
-        self.assertEqual(sp.click_to_dial(ref, axis, sp.MODE_DIGI, 700), 15_000_000)
-        self.assertIn("15000.0", [t for _c, t in d.ticks(ref, sp.MODE_DIGI, 700)])
+        x = d.dial_column(sp.MODE_DIGI, 700, 2000) - 200           # 2000 Hz left of the dial marker
+        axis = d.axis_at(x, sp.MODE_DIGI, 700, 2000)
+        self.assertEqual(sp.click_to_dial(15_000_000, axis, sp.MODE_DIGI, 700), 14_998_000)
+        self.assertIn("15000.0", [t for _c, t in d.ticks(15_000_000, sp.MODE_DIGI, 700, 2000)])
+
+    def test_the_passband_shade_follows_the_receive_frequency(self):
+        d = sp.Display(1000, 50, 40, view="5 kHz")
+        shade = np.array(sp.SHADE)
+        def span(img):
+            cols = np.where((img[5] == shade).all(axis=1))[0]
+            return cols.min(), cols.max()
+        a = span(d.step([], 7_074_000, sp.MODE_USB, 2000, 700, 700))
+        b = span(d.step([], 7_074_000, sp.MODE_USB, 2000, 700, 700, rit_hz=500))
+        self.assertAlmostEqual(b[0] - a[0], 50, delta=1)
+        self.assertAlmostEqual(b[1] - a[1], 50, delta=1)
