@@ -35,12 +35,13 @@ the PC speakers work on a QMX+.
   reply. The radio's "CAT RU and RD" setting makes `RU` and `RD` either set the offset
   or move it; the panel finds out which the first time you change the RIT, with two
   1 Hz steps, then sends the right amounts. If it cannot read `IF` it says so and
-  leaves RIT alone. On the panadapter a green line marked RX shows the receive
-  frequency and the lighter passband band moves with it; with RIT on, clicking a
-  signal sets the RIT to it and leaves the transmit frequency alone. This assumes the
-  I/Q capture stays centered on the dial and does not follow the RIT; if a signal
-  moves on the panadapter when you change the RIT, tell me. TCI clients still see RIT
-  as off, and the audio the panel makes for TCI and Listen does not follow the RIT yet.
+  leaves RIT alone. The radio's I/Q capture is centered on the receive frequency (the
+  dial plus the RIT), so with RIT on the whole panadapter is centered there: signals
+  stay put when you change the RIT, the amber line (the dial, where you transmit)
+  moves, a green line marked RX sits in the center, and the frequency labels count
+  from the receive frequency. Clicking a signal with RIT on sets the RIT to it and
+  leaves the transmit frequency alone. The audio for Listen and TCI follows the RIT
+  too. TCI clients still see RIT as off.
 - Band and mode are drop-down lists beside the frequency. Choosing a band returns to
   the last frequency used on it, or to its FT8 frequency (160 m to 6 m). Modes: LSB,
   USB, CW, AM, DIGI, CWR.
