@@ -23,7 +23,11 @@ TX_WORDS = ("sweep", "pa mod", "adc", "calibration")
 class FakeQMX:
     def __init__(self, firmware="1_04_010"):
         self.pend = b""
-        self.state = {"FA": "00007041910", "MD": "3", "Q9": "1", "TQ": "0", "SM": "0123", "KS": "012"}
+        self.state = {"FA": "00007041910", "MD": "3", "Q9": "1", "TQ": "0", "SM": "0123", "KS": "012", "RR": "6"}
+        self.rit = 0                       # RIT offset in Hz
+        self.rit_on = False
+        self.rit_relative = False          # "CAT RU and RD": RU and RD move the offset instead of setting it
+        self.if_format = True              # False: IF is not understood
         self.mm = {"cw|cw passband": "300", "cw|cw center": "700"}   # menu rows by lower-case path
         self.mm_sets = []                  # (path, value) from MM sets
         self.cat_log = []                  # every CAT command received
@@ -92,9 +96,19 @@ class FakeQMX:
         elif c.startswith("MM"):
             v = self.mm.get(c[2:].lower())
             r = "?" if v is None else "MM" + v
+        elif c == "IF":
+            if self.if_format:
+                r = (f"IF{self.state['FA']}     {self.rit:+05d}{int(self.rit_on)}00000{self.state['TQ']}"
+                     f"{self.state['MD']}00000 ")
+        elif c == "RT": r = "RT" + str(int(self.rit_on))
+        elif c in ("RT0", "RT1"): self.rit_on = c == "RT1"
+        elif c == "RC": self.rit, self.rit_on = 0, False
+        elif c[:2] in ("RU", "RD") and c[2:].isdigit():
+            n = int(c[2:]) * (1 if c[1] == "U" else -1)
+            self.rit = max(-9999, min(9999, self.rit + n if self.rit_relative else n))
         elif c in self.state: r = c + self.state[c]
         elif c.startswith("Q9 "): self.state["Q9"] = c[3]
-        elif c[:2] in ("FA", "MD", "KS"): self.state[c[:2]] = c[2:]
+        elif c[:2] in ("FA", "MD", "KS", "RR"): self.state[c[:2]] = c[2:]
         if r: self.out += (r + ";").encode()
 
     # ---- terminal

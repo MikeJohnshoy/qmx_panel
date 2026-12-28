@@ -249,5 +249,79 @@ class LinkTests(unittest.TestCase):
         self.assertNotIn("Q9 0", f.cat_log)
 
 
+class RitTests(unittest.TestCase):
+    def check(self, relative):
+        f = Fake()
+        f.rit_relative = relative
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().rit_hz is not None))
+            st = link.status()
+            self.assertEqual((st.rit_on, st.rit_hz, st.rit_step), (False, 0, 100))
+            link.set_rit(250)                                      # turns RIT on
+            self.assertTrue(wait_for(lambda: link.status().rit_hz == 250 and link.status().rit_on))
+            link.set_rit(-1200)
+            self.assertTrue(wait_for(lambda: link.status().rit_hz == -1200))
+            link.set_rit(-1190)
+            self.assertTrue(wait_for(lambda: link.status().rit_hz == -1190))
+            link.set_rit(0)
+            self.assertTrue(wait_for(lambda: link.status().rit_hz == 0))
+            self.assertTrue(link.status().rit_on)
+            self.assertEqual(link._rit_relative, relative)
+            for c in f.cat_log:                                    # only allowed commands, no CR or LF
+                if c[:2] in ("RU", "RD", "RT", "RC", "RR") and len(c) > 2:
+                    self.assertTrue(ALLOWED.fullmatch(c + ";"), c)
+        finally:
+            link.stop()
+        return f
+
+    def test_when_ru_and_rd_set_the_offset(self):
+        self.check(False)
+
+    def test_when_ru_and_rd_move_the_offset(self):
+        self.check(True)
+
+    def test_clear_rit_and_the_step(self):
+        f = Fake()
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().rit_hz is not None))
+            link.set_rit(300)
+            self.assertTrue(wait_for(lambda: link.status().rit_hz == 300))
+            link.clear_rit()
+            self.assertTrue(wait_for(lambda: link.status().rit_hz == 0 and link.status().rit_on is False))
+            link.set_rit_step(10)
+            self.assertTrue(wait_for(lambda: link.status().rit_step == 10))
+            self.assertEqual(f.state["RR"], "7")
+            link.set_rit_on(True)
+            self.assertTrue(wait_for(lambda: link.status().rit_on is True))
+            with self.assertRaises(ValueError):
+                link.set_rit_step(7)
+            with self.assertRaises(ValueError):
+                link.set_rit(10000)
+        finally:
+            link.stop()
+
+    def test_an_if_reply_that_is_not_understood_leaves_rit_unknown(self):
+        f = Fake()
+        f.if_format = False
+        f.rit_on = True
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().rit_on is True))
+            self.assertIsNone(link.status().rit_hz)
+            link.set_rit(100)
+            self.assertTrue(wait_for(lambda: "not understood" in link.status().message))
+            self.assertEqual(f.rit, 0)                             # nothing was sent
+        finally:
+            link.stop()
+
+    def test_the_rit_commands_are_allowed_and_junk_is_not(self):
+        for c in ("RT1;", "RT0;", "RC;", "RR8;", "RU005;", "RD1200;"):
+            self.assertTrue(ALLOWED.fullmatch(c), c)
+        for c in ("RR9;", "RU5;", "RU12345;", "RX;1", "RU-200;", "RT2;"):
+            self.assertFalse(ALLOWED.fullmatch(c), c)
+
+
 if __name__ == "__main__":
     unittest.main()
