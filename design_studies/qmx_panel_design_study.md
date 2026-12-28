@@ -204,10 +204,13 @@ the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
   step (`RR`), digit tuning of the offset. The format of the radio's `IF` reply is taken
   from the CAT manual (offset `+0200`, then the RIT status); if it does not match, RIT
   stays off the panel. Whether `RU` and `RD` set or move the offset depends on a menu
-  setting, so the link probes it once with two `RU001;` steps. Assumed: the I/Q capture
-  does not follow the RIT (signals keep their place when the RIT changes), so the RX
-  marker is drawn RIT away from the dial. The audio made for Listen and TCI does not
-  follow the RIT yet.
+  setting, so the link probes it once with two `RU001;` steps. Measured on WWV 15 MHz
+  (2026-12-28): with RIT +2000 the carrier moved 2000 Hz below the dial marker, so the
+  I/Q capture is centered on the receive frequency (dial plus RIT). The display's
+  reference is therefore dial plus RIT, the dial marker is drawn RIT below the center
+  and the RX marker at the center. The audio made for Listen and TCI follows the RIT
+  with no change, since the demodulator takes the capture's center as the receive
+  frequency.
 - Open: the CWR sign and the CW offset rule on a second band; whether `RX outside
   band` limits the capture near the band edges. Still to do from the 2026-12-28
   list: keyer mode and memories, and the Radio tab replacing the Terminal tab.
