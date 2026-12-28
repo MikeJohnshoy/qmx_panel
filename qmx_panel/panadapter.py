@@ -251,14 +251,9 @@ class PanadapterView(ttk.Frame):
     def _rit(st):
         return st.rit_hz if st.rit_on and st.rit_hz else 0
 
-    def _ref(self, st):
-        """The frequency the display is centered on: the radio's I/Q capture follows
-        the receive frequency, which is the dial plus the RIT."""
-        return st.freq + self._rit(st)
-
     def _axis_dial(self, x, st):
-        axis = self.display.axis_at(x, st.mode, st.cw_offset)
-        return spectrum.click_to_dial(self._ref(st), axis, st.mode, st.cw_offset)
+        axis = self.display.axis_at(x, st.mode, st.cw_offset, self._rit(st))
+        return spectrum.click_to_dial(st.freq, axis, st.mode, st.cw_offset)
 
     def _click(self, e):
         st = self.link.status()
@@ -321,14 +316,15 @@ class PanadapterView(ttk.Frame):
                     self.capture.start()
                 except IqError as e:
                     self.msg.set(str(e))
-        img = self.display.step(frames, self._ref(st), st.mode, st.width_hz, st.cw_center, st.cw_offset)
+        img = self.display.step(frames, st.freq, st.mode, st.width_hz, st.cw_center, st.cw_offset,
+                                rit_hz=self._rit(st))
         self.photo.configure(data=spectrum.ppm(img))
         self._decorate(st)
 
     def _decorate(self, st):
         c = self.canvas
         c.delete("dyn")
-        for x, label in self.display.ticks(self._ref(st), st.mode, st.cw_offset):
+        for x, label in self.display.ticks(st.freq, st.mode, st.cw_offset, self._rit(st)):
             c.create_line(x, LABEL_H - 4, x, LABEL_H + TRACE_H, fill=theme.LINE, tags="dyn")
             if 20 <= x <= self.width - 20:            # a label at the edge would be cut off
                 c.create_text(x, 2, text=label, anchor="n", fill=theme.MUTED,
@@ -338,7 +334,7 @@ class PanadapterView(ttk.Frame):
         if 0 <= x <= self.width:
             c.create_line(x, LABEL_H, x, LABEL_H + TRACE_H + FALL_H, fill=theme.AMBER, tags="dyn")
         if rit:
-            x = self.display.rx_column(st.mode, st.cw_offset)
+            x = self.display.rx_column(st.mode, st.cw_offset, rit)
             if 0 <= x <= self.width:
                 c.create_line(x, LABEL_H, x, LABEL_H + TRACE_H + FALL_H, fill=theme.RIT_GREEN, tags="dyn")
                 c.create_text(min(x + 4, self.width - 24), LABEL_H + 2, text="RX", anchor="nw",
