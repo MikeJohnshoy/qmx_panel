@@ -196,8 +196,8 @@ the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
   sound clocks. The same audio goes to TCI clients next.
 - Panel layout (2026-12-28): digit tuning on the frequency display (wheel over a
   digit, or click and arrow keys), band and mode as drop-down lists, the CW filter
-  map in a pop-up that closes on a choice, keyer speed and the filter button only in
-  CW and CWR, the Radio tab greyed out (`--radio-tab` turns it on), the panadapter on
+  map in a pop-up that closes on a choice, keyer speed, keyer mode and the filter button
+  only in CW and CWR, the Radio tab greyed out (`--radio-tab` turns it on), the panadapter on
   whenever the radio is connected and as wide as the window, with a larger FFT in the
   narrow views (16384 points at 2 kHz, 8192 at 5 kHz, 4096 otherwise; hop 2048).
 - RIT (2026-12-28, built, untried on the radio): RX and TX displays, RIT on/off, clear,
@@ -215,7 +215,10 @@ the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
   capture's center as the receive frequency.
 - Open: the CWR sign and the CW offset rule on a second band; whether `RX outside
   band` limits the capture near the band edges. Still to do from the 2026-12-28
-  list: keyer mode and memories, and the Radio tab replacing the Terminal tab.
+  list: keyer memories, and the Radio tab replacing the Terminal tab. Keyer mode is
+  a drop-down in the CW row: `MMCW|CW Keyer|Keyer mode;` reads it and
+  `MMCW|CW Keyer|Keyer mode=<name>;` with `MU;` sets it (path form from the CAT manual
+  1_04_003; untried on the radio; the panel sends only the four names).
 
 ## 5. TCI
 
