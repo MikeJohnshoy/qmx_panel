@@ -283,7 +283,7 @@ class Display:
         self.fall.clear()
         self.trace = None
 
-    def step(self, frames, dial_hz, mode, width_hz, pitch_hz, cw_offset_hz, smoothing=0.5, rit_hz=0):
+    def step(self, frames, dial_hz, mode, width_hz, pitch_hz, cw_offset_hz, smoothing=0.5):
         """Add a waterfall row for each new frame and draw. The waterfall restarts
         when the dial moves or the view slides."""
         lo, hi = self.span_for(mode, cw_offset_hz)
@@ -296,20 +296,23 @@ class Display:
             self.fall.push(levels)
         trace = self.trace if self.trace is not None else np.zeros(self.width)
         band = passband_marker(mode, width_hz, pitch_hz)
-        band = (band[0] + rit_hz, band[1] + rit_hz)         # the radio listens RIT away from the dial
         shade = (axis_to_pixel(band[0], self.width, lo, hi), axis_to_pixel(band[1], self.width, lo, hi))
         top = trace_rgb(trace, self.trace_height, shade)
         return np.vstack((top, self.fall.rgb()))
 
-    def dial_column(self, mode, cw_offset_hz):
-        """The column where a signal on the dial frequency appears."""
+    def dial_column(self, mode, cw_offset_hz, rit_hz=0):
+        """The column where a signal on the dial (transmit) frequency appears:
+        rit_hz below the receive frequency's column."""
+        lo, hi = self.span_for(mode, cw_offset_hz)
+        return axis_to_pixel(tune_shift(mode, cw_offset_hz) - rit_hz, self.width, lo, hi)
+
+    def rx_column(self, mode, cw_offset_hz):
+        """The column where a signal on the receive frequency (the dial plus the
+        RIT) appears. The radio's I/Q capture is centered on the receive
+        frequency, so the display's reference is that frequency, and this is
+        where the dial marker sits when there is no RIT."""
         lo, hi = self.span_for(mode, cw_offset_hz)
         return axis_to_pixel(tune_shift(mode, cw_offset_hz), self.width, lo, hi)
-
-    def rit_column(self, rit_hz, mode, cw_offset_hz):
-        """The column where a signal on the RIT (receive) frequency appears."""
-        lo, hi = self.span_for(mode, cw_offset_hz)
-        return axis_to_pixel(tune_shift(mode, cw_offset_hz) + rit_hz, self.width, lo, hi)
 
     def axis_at(self, x, mode, cw_offset_hz):
         """Hz from the dial at pixel column x."""
