@@ -6,7 +6,7 @@ for other programs.
 **Status: design and bench testing.** The window has a **Panel** tab (frequency,
 band, mode, transmit state), a **Terminal** tab (the QMX's own terminal menus,
 in a window) and a **Radio** outline tab. The Panel tab works on a QMX+
-(frequency, mode, band, steps, keyer speed; the S-meter bar is untried).
+(frequency, mode, band, steps, keyer speed; the S-meter bar and RIT are untried).
 TCI control (frequency, mode, PTT, keyer speed) and TCI audio work with WSJT-X on a
 QMX+: FT8 decodes, and transmit (Tune and several FT8 cycles) into a dummy load with
 good power. JTDX and Log4OM are untried. The I/Q panadapter and listening through
@@ -25,6 +25,22 @@ the PC speakers work on a QMX+.
   menu enables. The + and - buttons step by the step buttons (the radio's own enabled
   VFO tune rates, read from the saved Radio-tab menu: 10 Hz, 100 Hz, 500 Hz and 1 kHz
   until it has been read), and "Go to" takes kHz or MHz.
+- RIT: two smaller displays under the frequency show RX (the frequency the radio
+  listens on, the VFO plus the RIT offset) and TX (the VFO). Digits on the RX
+  display change the RIT offset (turning RIT on); digits on the TX display tune the
+  VFO. The RIT box switches it on and off, "Clear" sets the offset to zero and RIT
+  off (`RC`), and RIT - and + move the offset by the RIT step (1 Hz, 10 Hz, 100 Hz,
+  500 Hz or 1 kHz, which is the radio's `RR` setting). The offset reaches 9999 Hz
+  either way. The panel reads the offset and on/off state from the radio's `IF`
+  reply. The radio's "CAT RU and RD" setting makes `RU` and `RD` either set the offset
+  or move it; the panel finds out which the first time you change the RIT, with two
+  1 Hz steps, then sends the right amounts. If it cannot read `IF` it says so and
+  leaves RIT alone. On the panadapter a green line marked RX shows the receive
+  frequency and the lighter passband band moves with it; with RIT on, clicking a
+  signal sets the RIT to it and leaves the transmit frequency alone. This assumes the
+  I/Q capture stays centered on the dial and does not follow the RIT; if a signal
+  moves on the panadapter when you change the RIT, tell me. TCI clients still see RIT
+  as off, and the audio the panel makes for TCI and Listen does not follow the RIT yet.
 - Band and mode are drop-down lists beside the frequency. Choosing a band returns to
   the last frequency used on it, or to its FT8 frequency (160 m to 6 m). Modes: LSB,
   USB, CW, AM, DIGI, CWR.
@@ -64,7 +80,7 @@ the PC speakers work on a QMX+.
   The Terminal tab stays.
 - "Allow transmit" must be ticked before the TX button works. Leaving the tab,
   closing the window or unticking it sends RX.
-- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX`, `RX`, `MU`, `Q9 0;`, `Q9 1;` and `MM` sets of the CW passband and CW center.
+- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX`, `RX`, `MU`, `Q9 0;`, `Q9 1;`, the RIT commands `RT`, `RC`, `RR`, `RU` and `RD`, and `MM` sets of the CW passband and CW center.
 - The Panel tab holds the serial port only while it is shown. Choosing the
   Terminal or Radio tab releases the port so they can use it.
 
