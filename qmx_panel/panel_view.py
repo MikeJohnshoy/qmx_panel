@@ -130,6 +130,14 @@ class PanelView(ttk.Frame):
         self.panadapter = PanadapterView(self, link, self._tune, tune_rx=self._rx_to)
         self.panadapter.pack(fill="x", padx=12, pady=4)
 
+        self.decode_box = ttk.Frame(self)           # the radio's CW decoder, in CW and CWR
+        ttk.Label(self.decode_box, text="CW decode", style="Muted.TLabel").pack(side="left", anchor="n")
+        self.decode_txt = tk.Text(self.decode_box, height=3, wrap="word", state="disabled", bg=theme.INSET,
+                                  fg=theme.TRACE, relief="flat", highlightthickness=0, font=(mono, 12))
+        self.decode_txt.pack(side="left", fill="x", expand=True, padx=8)
+        ttk.Button(self.decode_box, text="Clear", width=6, command=self._decode_clear).pack(side="left", anchor="n")
+        self.decode_shown = ""
+
         meters = ttk.Frame(self)
         meters.pack(fill="x", padx=12, pady=8)
         row = ttk.Frame(meters)
@@ -342,6 +350,20 @@ class PanelView(ttk.Frame):
             self.filter_check = None
             self.note(f"the radio shows {shown[0]} Hz centered on {shown[1]} Hz, not {wanted[0]} Hz on {wanted[1]} Hz")
 
+    def _decode_clear(self):
+        self.link.clear_decoded()
+        self._show_decoded("")
+
+    def _show_decoded(self, text):
+        if text == self.decode_shown:
+            return
+        self.decode_shown = text
+        self.decode_txt.config(state="normal")
+        self.decode_txt.delete("1.0", "end")
+        self.decode_txt.insert("end", text)
+        self.decode_txt.see("end")
+        self.decode_txt.config(state="disabled")
+
     def _keyer_chosen(self, _event=None):
         mode = self.keyer_var.get()
         try:
@@ -449,6 +471,12 @@ class PanelView(ttk.Frame):
             self.filter_lbl.config(text="-" if st.width_hz is None else f"{st.width_hz} Hz wide (the radio's own)")
         self.wpm_lbl.config(text="- WPM" if st.wpm is None else f"{st.wpm} WPM")
         self._show_keyer(st)
+        if st.mode in CW_MODES:
+            if not self.decode_box.winfo_manager():
+                self.decode_box.pack(fill="x", padx=12, pady=(0, 4), after=self.panadapter)
+            self._show_decoded(st.decoded)
+        elif self.decode_box.winfo_manager():
+            self.decode_box.pack_forget()
         self.state_lbl.config(text="TX" if st.tx else "RX" if st.tx is not None else "",
                               fg=theme.TX_RED if st.tx else theme.RIT_GREEN)
         self.ptt_btn.config(text="Unkey" if st.tx else "TX")

@@ -36,6 +36,8 @@ _KS = re.compile(r"^KS(\d{3});$")
 _FW = re.compile(r"^FW(\d{4});$")
 _Q9 = re.compile(r"^Q9([01]);$")
 _MM = re.compile(r"^MM(\d+);$")
+_TB = re.compile(r"^TB(\d)(\d\d)(.*);$", re.S)
+DECODED_KEEP = 600                      # characters of decoded CW the status holds
 _MM_TEXT = re.compile(r"^MM(.+);$")
 _PC = re.compile(r"^PC(\d+);$")
 _SW = re.compile(r"^SW(\d+);$")
@@ -63,6 +65,7 @@ class Status:
     cw_passband: Optional[int] = None   # the CW filter's width, MM
     cw_center: Optional[int] = None     # and its center
     cw_offset: Optional[int] = None     # the CW offset, MM
+    decoded: str = ""                   # the radio's decoded CW (TB), the newest DECODED_KEEP characters
     keyer_mode: Optional[str] = None    # the keyer mode, MM (one of KEYER_MODES)
     iq: Optional[bool] = None           # I/Q mode (Q9): the USB audio carries I/Q
     wpm: Optional[int] = None           # keyer speed, KS
@@ -157,6 +160,21 @@ class RadioLink:
         for cmd in cmds:
             self.send(cmd)
         self._filter_due = True
+
+    def clear_decoded(self):
+        self._set_status(decoded="")
+
+    def _read_decoded(self, cat):
+        """The radio's CW decoder text buffer (TB) holds 40 characters and drops
+        new ones when full, so it is read every cycle in CW and CWR, and not while
+        transmitting. TB only reads; it empties the radio's buffer."""
+        reply = cat.query("TB;", 0.3)
+        m = _TB.match(reply or "")
+        if not m or not m.group(3):
+            return
+        self._log(f"TB -> {reply!r}")
+        text = m.group(3)
+        self._set_status(decoded=(self.status().decoded + text)[-DECODED_KEEP:])
 
     def set_keyer_mode(self, name):
         """Set the keyer mode (Iambic A or B, Ultimatic, Straight), applied with MU."""
@@ -396,6 +414,8 @@ class RadioLink:
                 raise OSError("no reply to FA;")
             return
         self._misses = 0
+        if tq == 0 and mode in (3, 7):
+            self._read_decoded(cat)
         self._set_status(freq=int(freq), mode=None if mode is None else int(mode),
                          tx=None if tq is None else bool(tq), sm=_num(_SM, sm_raw),
                          sm_raw=sm_raw, power_w=power, swr=swr, connected=True,
