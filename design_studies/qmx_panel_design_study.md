@@ -206,11 +206,13 @@ the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
   stays off the panel. Whether `RU` and `RD` set or move the offset depends on a menu
   setting, so the link probes it once with two `RU001;` steps. Measured on WWV 15 MHz
   (2026-12-28): with RIT +2000 the carrier moved 2000 Hz below the dial marker, so the
-  I/Q capture is centered on the receive frequency (dial plus RIT). The display's
-  reference is therefore dial plus RIT, the dial marker is drawn RIT below the center
-  and the RX marker at the center. The audio made for Listen and TCI follows the RIT
-  with no change, since the demodulator takes the capture's center as the receive
-  frequency.
+  radio's I/Q capture is centered on the receive frequency (dial plus RIT). Decision
+  (Mike, 2026-12-28): the display stays centered on the dial, so the panel maps the
+  capture's axis by the RIT (`Display.step(..., rit_hz)`): a carrier on the dial and
+  the amber marker stay put, the RX marker is drawn RIT away, the passband shade follows
+  the RX marker, and the view slides inside the shifted capture. The audio made for
+  Listen and TCI follows the RIT with no change, since the demodulator takes the
+  capture's center as the receive frequency.
 - Open: the CWR sign and the CW offset rule on a second band; whether `RX outside
   band` limits the capture near the band edges. Still to do from the 2026-12-28
   list: keyer mode and memories, and the Radio tab replacing the Terminal tab.
