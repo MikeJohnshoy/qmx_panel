@@ -57,6 +57,12 @@ the PC speakers work on a QMX+.
   Only those two rows can be set this way. The chosen filter stays shown beside the
   keyer speed ("Filter 300 Hz centered on 700 Hz"); in other modes that place shows
   the radio's own filter width (`FW`), read only.
+- In CW and CWR a "CW decode" box under the panadapter shows the text the QMX+ decodes
+  (the radio's `TB` command; the panel reads it about every cycle while receiving, since
+  the radio's buffer holds 40 characters and drops more). The box keeps the newest 600
+  characters; Clear empties it. The radio's own decoder must be on (the CW Decoder row
+  in its CW menu); the panel does not change it. Built and tested on a fake radio only,
+  not yet tried on the QMX+.
 - I/Q panadapter: spectrum over waterfall from the radio's I/Q stream, on whenever
   the radio is connected (untick "I/Q panadapter" to stop it). The panel sends
   `Q9 1;` to switch the radio's USB audio to I/Q (the headphones keep their normal
