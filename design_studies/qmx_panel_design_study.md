@@ -213,6 +213,11 @@ the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
   the RX marker, and the view slides inside the shifted capture. The audio made for
   Listen and TCI follows the RIT with no change, since the demodulator takes the
   capture's center as the receive frequency.
+- CW decode (2026-12-28): the radio's decoder text is read with `TB;` (CAT manual
+  1_04_003: reply `TB` + status digit + 2-digit count + characters; 40-character buffer that
+  drops new text when full and empties on read), every poll cycle in CW and CWR while
+  receiving, logged to `cat.log` when non-empty, shown in a box under the panadapter.
+  Untried on the radio; the reply layout is from the manual.
 - Open: the CWR sign and the CW offset rule on a second band; whether `RX outside
   band` limits the capture near the band edges. Still to do from the 2026-12-28
   list: keyer memories, and the Radio tab replacing the Terminal tab. Keyer mode is
