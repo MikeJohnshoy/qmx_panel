@@ -117,6 +117,36 @@ password, so use a trusted network only).
 - To check the server from another program, run maxibitx's
   `tools/tci_client.py --host 127.0.0.1` against it.
 
+## Audio checklist (no audio, or 0 W when transmitting)
+
+Go in this order. Each step is quick, and the first one that changes the result is
+the cause.
+
+1. **Console:** the window you started `py -m qmx_panel` in prints `TCI:` lines.
+   Look for `TX audio goes to ...` (the device used), `TX audio device did not open`
+   (devices that failed, with the reason) and `TX audio: ... sent to the radio peak`.
+   A peak of about 0.98 means the panel sent full-scale audio.
+2. **Windows volume:** Sound settings, Playback, "Digital Audio Interface (QMX
+   Transceiver)", Properties, Levels: 100%. Windows scales the audio by this, and in
+   DIGI the radio keys its amplifier only above about 80% of full scale.
+3. **Windows format:** Properties, Advanced: 2 channel, 48000 Hz (24 bit is fine).
+   Turn audio enhancements off.
+4. **Bench tool, panel closed:** `py tools\qmx_bench.py --tx-only` into a dummy load.
+   Power here but not from the panel points at the panel or WSJT-X settings; no power
+   here points at Windows or the radio. The `TA` step should give power whatever the
+   audio does.
+5. **Other programs:** close anything else using the QMX sound card. The panel uses
+   its input for I/Q and its output for transmit audio, and WSJT-X must use TCI
+   audio, not the QMX sound card directly.
+6. **WSJT-X:** "Use TCI audio" on; Tune is the easy transmit test. The Panel tab's TX
+   button keys the radio without sending audio, so in DIGI it gives 0 W by itself.
+7. **No receive audio:** check that the panadapter's I/Q is on (the panel switches
+   it on when a client starts audio), that AGC is on or the volume slider is raised,
+   and that the QMX capture volume is not muted.
+
+What worked on the author's PC: playback volume 100%, 2 channel 48000 Hz, transmit
+audio through DirectSound, WSJT-X on TCI audio.
+
 ## Settings window
 
     py -m qmx_panel            (or: py -m qmx_panel --port COM3)
