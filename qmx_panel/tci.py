@@ -18,7 +18,7 @@ from collections import deque
 from . import ws
 from .audio_out import AudioOut
 from .bands import MAX_HZ, MIN_HZ
-from .iq import _sounddevice, find_output
+from .iq import IqError, _sounddevice, find_outputs
 from .tci_audio import TciAudio
 from .link import MODES, WPM_MAX, WPM_MIN
 
@@ -39,16 +39,26 @@ AUDIO_COMMANDS = ("audio_start", "audio_stop", "audio_samplerate", "audio_stream
 
 
 def qmx_tx_player():
-    """Plays transmit audio to the radio's USB sound input."""
+    """Plays transmit audio to the radio's USB sound input, on the first of the
+    QMX's playback devices that opens. The player is started; out.label names the
+    device and out.failures lists the ones that did not open."""
     sd = _sounddevice()
-    idx = find_output(sd)
-    out = AudioOut(sd=sd, device=idx, prefill_s=0.02, max_s=1.0)
-    try:
-        d = sd.query_devices()[idx]
-        out.label = f"{d['name']} ({sd.query_hostapis()[d['hostapi']]['name']})"
-    except Exception:
-        out.label = f"device {idx}"
-    return out
+    failures = []
+    for idx in find_outputs(sd):
+        try:
+            d = sd.query_devices()[idx]
+            label = f"{d['name']} ({sd.query_hostapis()[d['hostapi']]['name']})"
+        except Exception:
+            label = f"device {idx}"
+        out = AudioOut(sd=sd, device=idx, prefill_s=0.02, max_s=1.0)
+        try:
+            out.start()
+        except IqError as e:
+            failures.append(f"{label}: {e}")
+            continue
+        out.label, out.failures = label, failures
+        return out
+    raise IqError("; ".join(failures))
 
 
 def tf(b):

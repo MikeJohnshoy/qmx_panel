@@ -287,6 +287,8 @@ class TciAudio:
             try:
                 self.player = self.tx_player_factory()
                 self.player.start()
+                for f in getattr(self.player, "failures", ()):
+                    self.log(f"TX audio device did not open: {f}")
                 self.log(f"TX audio goes to {getattr(self.player, 'label', 'the radio')}")
             except IqError as e:
                 self.player = None

@@ -30,17 +30,27 @@ def find_input(sd):
     return min(found)[1]
 
 
-def find_output(sd):
-    """The index of the QMX's playback device (its USB audio input), WASAPI first."""
+_API_ORDER = ("WASAPI", "DirectSound", "MME", "WDM-KS")      # WDM-KS last: it often cannot be opened
+
+
+def find_outputs(sd):
+    """Indexes of the QMX's playback devices (its USB audio input), the host API
+    most likely to open first."""
     apis = sd.query_hostapis()
     found = []
     for i, d in enumerate(sd.query_devices()):
         if "qmx" in d["name"].lower() and d["max_output_channels"] >= 2:
-            wasapi = "WASAPI" in apis[d["hostapi"]]["name"]
-            found.append((not wasapi, i))
+            name = apis[d["hostapi"]]["name"]
+            rank = next((k for k, a in enumerate(_API_ORDER) if a in name), len(_API_ORDER))
+            found.append((rank, i))
     if not found:
         raise IqError("no QMX playback device found (a 2 channel, 48000 Hz output)")
-    return min(found)[1]
+    return [i for _, i in sorted(found)]
+
+
+def find_output(sd):
+    """The index of the QMX's playback device, the first of find_outputs()."""
+    return find_outputs(sd)[0]
 
 
 def _sounddevice():
