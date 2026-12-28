@@ -59,3 +59,21 @@ def format_frequency(hz):
     """7034700 -> '7.034.700'."""
     s = f"{hz:,}".replace(",", ".")
     return s
+
+
+def digit_places(text):
+    """For a display text such as '7.074.000', the place exponent of each
+    character (0 for the last digit), or None for a separator."""
+    places, n = [], sum(c.isdigit() for c in text)
+    for c in text:
+        if c.isdigit():
+            n -= 1
+            places.append(n)
+        else:
+            places.append(None)
+    return places
+
+
+def stepped(hz, place, direction):
+    """hz with the digit of this place moved one step up (direction 1) or down."""
+    return hz + (10 ** place if direction > 0 else -(10 ** place))

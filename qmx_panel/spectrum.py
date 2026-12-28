@@ -16,6 +16,10 @@ import numpy as np
 RATE = 48000
 DIAL_HZ = 12000            # the dial's place in the baseband, Hz above its center
 NFFT = 4096                # 11.7 Hz per bin
+HOP = NFFT // 2            # new samples per frame: 23 frames a second
+# The block length each view uses: the narrow views need finer bins to show
+# detail (16384 gives 2.9 Hz per bin, 8192 gives 5.9 Hz).
+VIEW_NFFT = {"2 kHz": 16384, "5 kHz": 8192, "12 kHz": 4096, "Full": 4096}
 
 # Views: (lowest, highest) Hz around the marker (where a signal on the dial
 # appears). Each lies inside the capture when the marker is on the dial.
@@ -35,13 +39,25 @@ class Spectrum:
     A frame is the power of one windowed block in dB relative to a full-scale
     complex tone (0 dB); bin 0 is -rate/2. The display calls take()."""
 
-    def __init__(self, nfft=NFFT, rate=RATE, keep=64):
-        self.nfft, self.rate, self.keep = nfft, rate, keep
-        self.window = np.hanning(nfft)
-        self._gain = float(np.sum(self.window))
+    def __init__(self, nfft=NFFT, rate=RATE, keep=64, hop=None):
+        self.rate, self.keep = rate, keep
+        self.hop = hop or nfft // 2
+        self._lock = threading.Lock()
+        self._work = threading.Lock()
         self._buf = np.zeros(0, dtype=np.complex64)
         self._frames = []
-        self._lock = threading.Lock()
+        self.set_nfft(nfft)
+
+    def set_nfft(self, nfft):
+        """Use blocks of nfft samples from now on (the hop stays the same). The
+        frames kept so far are dropped: their bins are another size."""
+        with self._work:
+            self.nfft = nfft
+            self.window = np.hanning(nfft)
+            self._gain = float(np.sum(self.window))
+            self._buf = np.zeros(0, dtype=np.complex64)
+            with self._lock:
+                self._frames = []
 
     def feed(self, iq):
         """Add samples: a complex array, or a (n, 2) real array with I and Q."""
@@ -50,18 +66,18 @@ class Spectrum:
             if iq.ndim != 2 or iq.shape[1] != 2:
                 raise ValueError("I/Q samples need two columns")
             iq = iq[:, 0] + 1j * iq[:, 1]
-        self._buf = np.concatenate((self._buf, iq.astype(np.complex64)))
-        hop = self.nfft // 2
-        out = []
-        while len(self._buf) >= self.nfft:
-            block = self._buf[:self.nfft]
-            block = block - np.mean(block)                  # no spike at the center
-            spec = np.fft.fftshift(np.fft.fft(block * self.window))
-            out.append((20 * np.log10(np.abs(spec) / self._gain + 1e-9)).astype(np.float32))
-            self._buf = self._buf[hop:]
-        if out:
-            with self._lock:
-                self._frames = (self._frames + out)[-self.keep:]
+        with self._work:
+            self._buf = np.concatenate((self._buf, iq.astype(np.complex64)))
+            out = []
+            while len(self._buf) >= self.nfft:
+                block = self._buf[:self.nfft]
+                block = block - np.mean(block)                  # no spike at the center
+                spec = np.fft.fftshift(np.fft.fft(block * self.window))
+                out.append((20 * np.log10(np.abs(spec) / self._gain + 1e-9)).astype(np.float32))
+                self._buf = self._buf[self.hop:]
+            if out:
+                with self._lock:
+                    self._frames = (self._frames + out)[-self.keep:]
 
     def take(self):
         """The frames added since the last call, oldest first."""
@@ -254,6 +270,14 @@ class Display:
         if name != self.view:
             self.view = name
             self.clear()
+
+    def resize(self, width):
+        """Draw width columns from now on (the waterfall starts again)."""
+        if width != self.width:
+            self.width = width
+            self.fall = Waterfall(width, self.fall_height)
+            self.trace = None
+            self.seen = None
 
     def clear(self):
         self.fall.clear()

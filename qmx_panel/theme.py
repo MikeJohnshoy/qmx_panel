@@ -64,7 +64,7 @@ def setup_style(root):
     s.configure("TNotebook.Tab", background=PANEL, foreground=MUTED, padding=(14, 6),
                 font=(ui, 11, "bold"))
     s.map("TNotebook.Tab", background=[("selected", ACCENT)],
-          foreground=[("selected", ACCENT_INK)])
+          foreground=[("disabled", DIM), ("selected", ACCENT_INK)])
     s.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=TEXT,
                 rowheight=24, borderwidth=0)
     s.configure("Treeview.Heading", background=TILE, foreground=TEXT)

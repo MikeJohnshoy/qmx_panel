@@ -2,7 +2,7 @@
 
 Three tabs: Panel (frequency, band, mode, transmit state), Terminal (the QMX's
 own terminal applications) and Radio (the menus as an outline; double-click a
-value to set it). Only one tab uses the serial port at a time: the Panel's CAT
+value to set it; greyed out until --radio-tab). Only one tab uses the serial port at a time: the Panel's CAT
 link runs while its tab is shown and is stopped when another tab is chosen. A TCI
 server (default port 50001, this computer only) lets Log4OM, WSJT-X Improved and
 JTDX read and set the frequency and mode and key the transmitter."""
@@ -31,6 +31,8 @@ def main():
                     help="TCI port for Log4OM, WSJT-X Improved and JTDX (0 turns TCI off)")
     ap.add_argument("--tci-bind", default="127.0.0.1",
                     help="address TCI listens on (this computer only, unless you change it)")
+    ap.add_argument("--radio-tab", action="store_true",
+                    help="turn on the Radio tab, which is not finished and is greyed out otherwise")
     ap.add_argument("--cache", default=str(Path.home() / ".qmx_panel" / "menu.json"))
     args = ap.parse_args()
 
@@ -91,7 +93,7 @@ def main():
             save_tree(args.cache, view.firmware, view.root_node)
 
     view = RadioMenuView(nb, read_callback=read, edit_callback=edit, saved_callback=save_cache)
-    nb.add(view, text="Radio")
+    nb.add(view, text="Radio", state="normal" if args.radio_tab else "disabled")
     if Path(args.cache).exists():
         fw, root = load_tree(args.cache)
         view.load(root, fw, "(saved from the last read)")

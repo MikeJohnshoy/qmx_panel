@@ -23,6 +23,9 @@ MIN_TRANSITION = 60.0        # Hz
 MODES = (MODE_LSB, MODE_USB, MODE_CW, MODE_AM, MODE_DIGI, MODE_CWR)
 
 
+DIGI_BAND = (300.0, 3000.0)        # audio Hz kept in DIGI
+
+
 def band_for(mode, width_hz, center_hz, free=None):
     """(low, high) in Hz of the part of the shifted baseband to keep."""
     w = float(width_hz or 0)
@@ -42,7 +45,9 @@ def band_for(mode, width_hz, center_hz, free=None):
         return (-c - w / 2, -c + w / 2)
     if mode == MODE_AM:
         return (-w / 2, w / 2)
-    return (LOW_EDGE, w)                              # USB and DIGI
+    if mode == MODE_DIGI:
+        return DIGI_BAND                                # FT8 and the like: the same whatever the radio's width
+    return (LOW_EDGE, w)                              # USB
 
 
 def design(low, high, rate=RATE):

@@ -16,7 +16,8 @@ from .iq import IqCapture, IqError
 
 TICK_MS = 60
 LABEL_H = 16
-WIDTH = 640
+WIDTH = 860                              # the starting width; the canvas then follows the window
+MIN_WIDTH, MAX_WIDTH = 400, 1800
 TRACE_H = 110
 FALL_H = 150
 def _sd():
@@ -34,7 +35,10 @@ class PanadapterView(ttk.Frame):
         self.link = link
         self.tune = tune                 # called with a dial frequency in Hz
         self.capture = capture or IqCapture()
+        self.width = WIDTH
         self.display = spectrum.Display(WIDTH, TRACE_H, FALL_H)
+        self.auto = True                     # switch I/Q on by itself whenever the link is running
+        self.auto_retry = 0.0
         self.demod = Demodulator()
         self.audio = AudioOut()
         self.tci = None                      # a TciServer, set by the window: it gets the demodulated audio
@@ -43,9 +47,6 @@ class PanadapterView(ttk.Frame):
         self.listen = tk.BooleanVar(value=False)
         self.agc = tk.BooleanVar(value=True)
         self.volume = tk.DoubleVar(value=0.0)
-        self.own = tk.BooleanVar(value=False)
-        self.own_low = tk.StringVar(value="300")
-        self.own_high = tk.StringVar(value="3000")
         self.out_name = tk.StringVar(value="")
         self.out_devices = []                # [(index, name)]
         self.on = tk.BooleanVar(value=False)
@@ -78,20 +79,12 @@ class PanadapterView(ttk.Frame):
         self.out_box.pack(side="left", padx=4)
         self.out_box.bind("<<ComboboxSelected>>", lambda _e: self._listen_changed())
         self.out_box.bind("<Button-1>", lambda _e: self._load_devices())
-        own = ttk.Frame(self)
-        own.pack(fill="x")
-        ttk.Checkbutton(own, text="Own filter", variable=self.own).pack(side="left")
-        ttk.Entry(own, textvariable=self.own_low, width=6).pack(side="left", padx=(8, 2))
-        ttk.Label(own, text="to", style="Muted.TLabel").pack(side="left")
-        ttk.Entry(own, textvariable=self.own_high, width=6).pack(side="left", padx=2)
-        ttk.Label(own, text="Hz of audio, instead of the radio's passband (for example 300 to 3000 for FT8)",
-                  style="Muted.TLabel").pack(side="left", padx=6)
-
         self.canvas = tk.Canvas(self, width=WIDTH, height=LABEL_H + TRACE_H + FALL_H,
                                 bg=theme.INSET, highlightthickness=0)
-        self.canvas.pack(pady=(4, 0))
+        self.canvas.pack(fill="x", expand=True, pady=(4, 0))
         self.photo = tk.PhotoImage(width=WIDTH, height=TRACE_H + FALL_H)
-        self.canvas.create_image(0, LABEL_H, anchor="nw", image=self.photo)
+        self.image_id = self.canvas.create_image(0, LABEL_H, anchor="nw", image=self.photo)
+        self.canvas.bind("<Configure>", self._resized)
         self.canvas.bind("<Button-1>", self._click)
         self.canvas.bind("<Motion>", self._motion)
         self.canvas.bind("<Leave>", lambda _e: self.hover.set(""))
@@ -99,12 +92,33 @@ class PanadapterView(ttk.Frame):
         self._mark_views()
         self.after(TICK_MS, self._tick)
 
+    def _resized(self, e):
+        """The canvas follows the window's width; the picture is redrawn at that width."""
+        width = min(max(e.width, MIN_WIDTH), MAX_WIDTH)
+        if width == self.width:
+            return
+        self.width = width
+        self.display.resize(width)
+        self.photo = tk.PhotoImage(width=width, height=TRACE_H + FALL_H)
+        self.canvas.itemconfig(self.image_id, image=self.photo)
+        self._blank()
+
     # ---- switching
     def _switched(self):
+        self.auto = self.on.get()            # unticking it stops the automatic switching on
         if self.on.get():
             self.turn_on()
         else:
             self.turn_off()
+
+    def _auto_start(self, now):
+        """The panadapter is on whenever the radio is connected, unless it was
+        switched off here. A failed start (no sound card) is tried again every 5 s."""
+        if (self.auto and not self.on.get() and self.link.running
+                and self.link.status().freq is not None and now >= self.auto_retry):
+            self.auto_retry = now + 5.0
+            self.on.set(True)
+            self.turn_on()
 
     def turn_on(self):
         try:
@@ -215,23 +229,14 @@ class PanadapterView(ttk.Frame):
             if self.on.get():
                 self.msg.set("I/Q switched on: a TCI client wants audio")
 
-    def _own_filter(self):
-        """(low, high) from the Own filter boxes, or None when it is off or not valid."""
-        if not self.own.get():
-            return None
-        try:
-            lo, hi = float(self.own_low.get()), float(self.own_high.get())
-        except ValueError:
-            return None
-        return (lo, hi) if 0 <= lo < hi < 20000 else None
-
     def _configure_demod(self, st):
         self.demod.configure(mode=st.mode, width_hz=st.width_hz, center_hz=st.cw_center,
-                             free=self._own_filter(), mute=bool(st.tx),
+                             mute=bool(st.tx),
                              use_agc=self.agc.get(), gain_db=self.volume.get())
 
     def set_view(self, name):
         self.display.set_view(name)
+        self.capture.spectrum.set_nfft(spectrum.VIEW_NFFT.get(name, spectrum.NFFT))
         self._mark_views()
 
     def _mark_views(self):
@@ -261,11 +266,12 @@ class PanadapterView(ttk.Frame):
     # ---- drawing
     def _blank(self):
         self.canvas.delete("dyn")
-        self.photo.put("#0C0C0C", to=(0, 0, WIDTH, TRACE_H + FALL_H))
+        self.photo.put("#0C0C0C", to=(0, 0, self.width, TRACE_H + FALL_H))
 
     def _tick(self):
         try:
             self._tci_start()
+            self._auto_start(time.monotonic())
             self._draw()
         finally:
             self.after(TICK_MS, self._tick)
@@ -310,9 +316,9 @@ class PanadapterView(ttk.Frame):
         c.delete("dyn")
         for x, label in self.display.ticks(st.freq, st.mode, st.cw_offset):
             c.create_line(x, LABEL_H - 4, x, LABEL_H + TRACE_H, fill=theme.LINE, tags="dyn")
-            if 20 <= x <= WIDTH - 20:            # a label at the edge would be cut off
+            if 20 <= x <= self.width - 20:            # a label at the edge would be cut off
                 c.create_text(x, 2, text=label, anchor="n", fill=theme.MUTED,
                               font=("TkDefaultFont", 8), tags="dyn")
         x = self.display.dial_column(st.mode, st.cw_offset)
-        if 0 <= x <= WIDTH:
+        if 0 <= x <= self.width:
             c.create_line(x, LABEL_H, x, LABEL_H + TRACE_H + FALL_H, fill=theme.AMBER, tags="dyn")

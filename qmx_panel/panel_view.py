@@ -6,9 +6,14 @@ from tkinter import ttk
 
 from . import filters, theme
 from .filter_map import FilterMap
+from .freq_display import FreqDisplay
 from .panadapter import PanadapterView
-from .bands import BANDS, band_ft8, band_of, format_frequency, parse_frequency
+from .bands import BANDS, band_ft8, band_of, format_frequency, parse_frequency, stepped
 from .link import MODES
+
+CW_MODES = (3, 7)                            # CW and CWR
+BAND_NAMES = tuple(f"{name} m" for name, *_ in BANDS)
+MODE_CODES = {name: code for code, name in MODES.items()}
 
 STEPS = (10, 100, 500, 1000)                 # Hz per tuning click until the radio's own list is known
 SM_FULL = 80                                 # dB: the right end of the S-meter bar
@@ -37,19 +42,23 @@ class PanelView(ttk.Frame):
 
         top = ttk.Frame(self)
         top.pack(fill="x", padx=12, pady=(12, 4))
-        self.freq_lbl = tk.Label(top, text="-.---.---", font=(mono, 54, "bold"),
-                                 bg=theme.INSET, fg=theme.TRACE, padx=18, pady=6)
-        self.freq_lbl.pack(side="left")
+        self.freq_disp = FreqDisplay(top, self.digit_tune, font=(mono, 54, "bold"))
+        self.freq_disp.pack(side="left")
         side = ttk.Frame(top)
         side.pack(side="left", padx=14, anchor="n")
-        self.band_lbl = ttk.Label(side, text="", font=(mono, 20, "bold"))
-        self.band_lbl.pack(anchor="w")
+        self.band_var = tk.StringVar()
+        self.band_box = ttk.Combobox(side, textvariable=self.band_var, values=BAND_NAMES,
+                                     state="readonly", width=7, font=(mono, 16, "bold"))
+        self.band_box.pack(anchor="w")
+        self.band_box.bind("<<ComboboxSelected>>", self._band_chosen)
+        self.mode_var = tk.StringVar()
+        self.mode_box = ttk.Combobox(side, textvariable=self.mode_var, values=tuple(MODES.values()),
+                                     state="readonly", width=7, font=(mono, 16, "bold"))
+        self.mode_box.pack(anchor="w", pady=(4, 0))
+        self.mode_box.bind("<<ComboboxSelected>>", self._mode_chosen)
         self.state_lbl = tk.Label(side, text="", font=(mono, 18, "bold"), width=6,
                                   bg=theme.GROUND, fg=theme.MUTED)
         self.state_lbl.pack(anchor="w", pady=(6, 0))
-        self.freq_lbl.bind("<MouseWheel>", lambda e: self.nudge(1 if e.delta > 0 else -1))
-        self.freq_lbl.bind("<Button-4>", lambda e: self.nudge(1))
-        self.freq_lbl.bind("<Button-5>", lambda e: self.nudge(-1))
 
         tune = ttk.Frame(self)
         tune.pack(fill="x", padx=12, pady=4)
@@ -68,51 +77,25 @@ class PanelView(ttk.Frame):
         ttk.Button(tune, text="Set", command=self.go_to).pack(side="left", padx=4)
         ttk.Label(tune, text="kHz or MHz", style="Muted.TLabel").pack(side="left")
 
-        bands = ttk.Frame(self)
-        bands.pack(fill="x", padx=12, pady=4)
-        ttk.Label(bands, text="Band").pack(side="left")
-        ttk.Button(bands, text="Down", command=lambda: self.link.send("BD;")).pack(side="left", padx=(8, 2))
-        ttk.Button(bands, text="Up", command=lambda: self.link.send("BU;")).pack(side="left", padx=2)
-        self.band_btns = {}
-        for name, *_ in BANDS:
-            b = ttk.Button(bands, text=name, width=4, command=lambda n=name: self.jump(n))
-            b.pack(side="left", padx=2)
-            self.band_btns[name] = b
-        ttk.Label(self, text="A band button returns to the last frequency used on that band, "
-                  "or to its FT8 frequency.", style="Muted.TLabel").pack(anchor="w", padx=12)
-
-        modes = ttk.Frame(self)
-        modes.pack(fill="x", padx=12, pady=8)
-        ttk.Label(modes, text="Mode").pack(side="left")
-        self.mode_btns = {}
-        for code, name in MODES.items():
-            b = ttk.Button(modes, text=name, width=6, command=lambda c=code: self.link.set_mode(c))
-            b.pack(side="left", padx=2)
-            self.mode_btns[code] = b
-
-        cw = ttk.Frame(self)
-        cw.pack(fill="x", padx=12, pady=4)
-        ttk.Label(cw, text="Keyer speed").pack(side="left")
-        ttk.Button(cw, text="-", width=3, command=lambda: self.wpm_step(-1)).pack(side="left", padx=(8, 2))
-        self.wpm_lbl = ttk.Label(cw, text="- WPM", width=8, anchor="center", font=(mono, 13))
+        row = ttk.Frame(self)
+        row.pack(fill="x", padx=12, pady=6)
+        self.cw_box = ttk.Frame(row)
+        self.cw_box.grid(row=0, column=0, sticky="w")
+        ttk.Label(self.cw_box, text="Keyer speed").pack(side="left")
+        ttk.Button(self.cw_box, text="-", width=3, command=lambda: self.wpm_step(-1)).pack(side="left", padx=(8, 2))
+        self.wpm_lbl = ttk.Label(self.cw_box, text="- WPM", width=8, anchor="center", font=(mono, 13))
         self.wpm_lbl.pack(side="left")
-        ttk.Button(cw, text="+", width=3, command=lambda: self.wpm_step(1)).pack(side="left", padx=2)
-        ttk.Label(cw, text="Filter width", style="Muted.TLabel").pack(side="left", padx=(24, 6))
-        self.width_lbl = ttk.Label(cw, text="-", font=(mono, 13))
-        self.width_lbl.pack(side="left")
-        ttk.Label(cw, text="(the radio's own)", style="Muted.TLabel").pack(side="left", padx=8)
+        ttk.Button(self.cw_box, text="+", width=3, command=lambda: self.wpm_step(1)).pack(side="left", padx=2)
+        self.filter_btn = ttk.Button(self.cw_box, text="CW filter...", command=self.open_filter_popup)
+        self.filter_btn.pack(side="left", padx=(24, 8))
+        ttk.Label(row, text="Filter", style="Muted.TLabel").grid(row=0, column=1, padx=(24, 6))
+        self.filter_lbl = ttk.Label(row, text="-", font=(mono, 13))
+        self.filter_lbl.grid(row=0, column=2, sticky="w")
+        self.filter_map = None                   # made when the pop-up is open
+        self.filter_win = None
 
-        mid = ttk.Frame(self)
-        mid.pack(fill="x", padx=12, pady=4)
-        self.panadapter = PanadapterView(mid, link, self._tune)
-        self.panadapter.pack(side="left", anchor="n")
-        fm = ttk.Frame(mid)
-        fm.pack(side="left", anchor="n", padx=(18, 0))
-        ttk.Label(fm, text="CW filter: passband (Hz) down, center (Hz) across").pack(anchor="w")
-        self.filter_map = FilterMap(fm, self.pick_filter, font=(mono, 9))
-        self.filter_map.pack(anchor="w", pady=2)
-        self.filter_lbl = ttk.Label(fm, text="-", font=(mono, 13))
-        self.filter_lbl.pack(anchor="w")
+        self.panadapter = PanadapterView(self, link, self._tune)
+        self.panadapter.pack(fill="x", padx=12, pady=4)
 
         meters = ttk.Frame(self)
         meters.pack(fill="x", padx=12, pady=8)
@@ -200,7 +183,54 @@ class PanelView(ttk.Frame):
             self.note(str(e))
             return
         self.target = hz
-        self.freq_lbl.config(text=format_frequency(hz))
+        self.freq_disp.set(hz)
+
+    def digit_tune(self, place, direction):
+        """A digit of the frequency display was turned: tune by that digit's place value."""
+        base = self.target if self.target is not None else self.freq
+        if base is None:
+            return
+        self._tune(stepped(base, place, direction))
+
+    def _band_chosen(self, _e):
+        self.jump(self.band_var.get().split()[0])
+
+    def _mode_chosen(self, _e):
+        code = MODE_CODES.get(self.mode_var.get())
+        if code is not None:
+            self.link.set_mode(code)
+
+    def open_filter_popup(self):
+        """The CW filter map in a small window; choosing a filter closes it."""
+        if self.filter_win is not None:
+            self.filter_win.lift()
+            return
+        win = tk.Toplevel(self)
+        win.title("CW filter")
+        win.configure(bg=theme.GROUND)
+        win.transient(self.winfo_toplevel())
+        win.resizable(False, False)
+        ttk.Label(win, text="Click a dot: passband (Hz) down, center (Hz) across").pack(anchor="w", padx=10, pady=(10, 2))
+        mono = theme.pick_family(theme.MONO_FAMILIES, "TkFixedFont")
+        self.filter_map = FilterMap(win, self._popup_pick, font=(mono, 9))
+        self.filter_map.pack(padx=10, pady=(2, 10))
+        st = self.link.status()
+        self.filter_map.set_current(st.cw_passband, st.cw_center)
+        self.filter_win = win
+        win.bind("<Escape>", lambda _e: self._close_filter_popup())
+        win.protocol("WM_DELETE_WINDOW", self._close_filter_popup)
+        x = self.filter_btn.winfo_rootx()
+        y = self.filter_btn.winfo_rooty() + self.filter_btn.winfo_height() + 4
+        win.geometry(f"+{x}+{y}")
+
+    def _popup_pick(self, passband, center):
+        self.pick_filter(passband, center)
+        self.after(250, self._close_filter_popup)
+
+    def _close_filter_popup(self):
+        win, self.filter_win, self.filter_map = self.filter_win, None, None
+        if win is not None:
+            win.destroy()
 
     def pick_filter(self, passband, center):
         try:
@@ -259,6 +289,12 @@ class PanelView(ttk.Frame):
         self.link.set_tx(not bool(self.link.status().tx))
 
     # ---- display
+    @staticmethod
+    def _set_combo(var, box, text):
+        """Show text in a drop-down (setting the same text again is skipped)."""
+        if var.get() != text:
+            var.set(text)
+
     def refresh(self):
         st = self.link.status()
         band = band_of(st.freq) if st.freq else None
@@ -267,23 +303,26 @@ class PanelView(ttk.Frame):
             if self.target == st.freq:
                 self.target = None
             if self.target is None:
-                self.freq_lbl.config(text=format_frequency(st.freq))
-            self.band_lbl.config(text=f"{band} m" if band else "")
+                self.freq_disp.set(st.freq)
             if band:
                 self.last_in_band[band] = st.freq
         else:
-            self.freq_lbl.config(text="-.---.---")
-            self.band_lbl.config(text="")
-        for code, b in self.mode_btns.items():
-            self._mark(b, code == st.mode)
-        for name, b in self.band_btns.items():
-            self._mark(b, name == band)
-        self.filter_map.set_current(st.cw_passband, st.cw_center)
+            self.freq_disp.set(None)
+        self._set_combo(self.band_var, self.band_box, f"{band} m" if band else "")
+        self._set_combo(self.mode_var, self.mode_box, MODES.get(st.mode, ""))
+        if st.mode in CW_MODES:
+            self.cw_box.grid()
+        else:
+            self.cw_box.grid_remove()
+        if self.filter_map is not None:
+            self.filter_map.set_current(st.cw_passband, st.cw_center)
         self._check_filter(st)
-        self.filter_lbl.config(text="-" if not (st.cw_passband and st.cw_center)
-                               else f"{st.cw_passband} Hz centered on {st.cw_center} Hz")
+        if st.mode in CW_MODES:
+            self.filter_lbl.config(text="-" if not (st.cw_passband and st.cw_center)
+                                   else f"{st.cw_passband} Hz centered on {st.cw_center} Hz")
+        else:
+            self.filter_lbl.config(text="-" if st.width_hz is None else f"{st.width_hz} Hz wide (the radio's own)")
         self.wpm_lbl.config(text="- WPM" if st.wpm is None else f"{st.wpm} WPM")
-        self.width_lbl.config(text="-" if st.width_hz is None else f"{st.width_hz} Hz")
         self.state_lbl.config(text="TX" if st.tx else "RX" if st.tx is not None else "",
                               fg=theme.TX_RED if st.tx else theme.RIT_GREEN)
         self.ptt_btn.config(text="Unkey" if st.tx else "TX")
