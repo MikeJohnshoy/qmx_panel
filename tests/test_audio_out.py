@@ -120,3 +120,23 @@ class AudioOutTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FindOutputsTests(unittest.TestCase):
+    class Sd:
+        def query_hostapis(self):
+            return [{"name": "MME"}, {"name": "Windows WDM-KS"}, {"name": "Windows WASAPI"}, {"name": "Windows DirectSound"}]
+
+        def query_devices(self):
+            q = "Digital Audio Interface (QMX Transceiver)"
+            return [{"name": "Speakers", "max_output_channels": 2, "hostapi": 0},
+                    {"name": q, "max_output_channels": 2, "hostapi": 1},
+                    {"name": q, "max_output_channels": 2, "hostapi": 0},
+                    {"name": q, "max_output_channels": 0, "hostapi": 2},
+                    {"name": q, "max_output_channels": 2, "hostapi": 2},
+                    {"name": q, "max_output_channels": 2, "hostapi": 3}]
+
+    def test_order_puts_wdm_ks_last(self):
+        from qmx_panel.iq import find_outputs, find_output
+        self.assertEqual(find_outputs(self.Sd()), [4, 5, 2, 1])
+        self.assertEqual(find_output(self.Sd()), 4)
