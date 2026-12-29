@@ -73,11 +73,16 @@ checked: the transmit frequency in split. JTDX is untried.
   you open the Terminal tab or close the window. The span buttons set the width of
   the whole picture: 5, 10 (default) or 24 kHz, with finer detail in the narrower
   ones. The amber line is where a signal on the dial frequency appears: the center
-  of the view, in every mode. The orange **Peak** line holds each signal's peak and
+  of the view, in every mode. The darker blue **Peak** line holds each signal's peak and
   falls quickly (about 30 dB a second); untick Peak to hide it. The radio's I/Q
   reaches 12 kHz above the receive frequency, so the 24 kHz view leaves a narrow
   empty strip at the right edge in CW or with negative RIT. The lighter band is the
-  receive passband. Click a signal to tune to it. This needs the `sounddevice`
+  receive passband. Click a signal to tune to it. With **SPOT** ticked, a click
+  in CW or CWR finds the exact frequency of the signal there (searching 100 to 250 Hz
+  either side, depending on the span) and tunes to it, so it is heard at your CW pitch;
+  with RIT on it sets the RIT instead. It needs about 2 seconds of audio since the last
+  retune, and says "listening..." while it waits. With no clear signal there it tunes to
+  the click. The tick is remembered. SPOT is not yet tried on the radio. This needs the `sounddevice`
   package and the QMX recording device at 2 channels, 48000 Hz.
 - Listen (from I/Q): tick "Listen" to hear the receive audio on the PC sound device
   chosen on the Extensions tab (the PC's default output until you choose). qmx_panel makes the
