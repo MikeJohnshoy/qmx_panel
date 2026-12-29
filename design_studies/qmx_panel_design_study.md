@@ -88,15 +88,6 @@ the digital-mode audio comes from qmx_panel's demodulator.
   QMX's Windows playback volume (saved, checked and restored at start through
   `pycaw`, each time the radio connects; only the QMX device is touched), and the TCI server.
 
-Still to build, in this order:
-
-1. **The radio's 16 frequency presets and 12 CW messages:** recall, and save to the
-   radio only on a Save button. Path: the `MM` menu rows (untried).
-2. **CW send:** pick a radio message into a text box, Send and Stop (`KY`, in pieces
-   for its 80-character buffer; needs Allow transmit).
-3. **Ten macro buttons** as in maxibitx, with `{MYCALL}`, `{PARK}` and further
-   fields; a macro naming an empty field is not sent. Edited on the Extensions tab.
-
 ## 4. What the QMX+ does and what qmx_panel does
 
 | Function | How |
@@ -218,6 +209,16 @@ capture, `panadapter.py` the widget.
   and the mode is read with `SP` then `FR`. Copy and swap read both and write with
   `FA` and `FB`. The dial (panadapter, demodulator, TCI) is the receive VFO. TCI
   clients are told about split and cannot change it. Untried on the radio.
+- **CW send and macros:** `KY text;`, one command of at most 80 characters (the
+  radio's buffer); `?;` means it was not taken. Needs Allow transmit. Stop, leaving
+  the Radio tab and closing send `RX;`; whether that cuts off `KY` text is untried.
+  Ten macros with `{FIELD}`s, kept in the panel's settings. With the radio's TS-480
+  compatibility on, `KY` takes a fixed 24 characters; the panel is written for it off.
+- **Presets and messages:** `MMPresets|Preset 1..16;` (number, Hz, 0 = empty) and
+  `MMMessages|Message 1..12;` (50-character text), all 28 read on connect and when a
+  list is opened, three per poll cycle. A save is `MM<path>=<value>;`, `MU;`, then a
+  read back. The panel writes only on a Save button and does not save an empty value.
+  Reading is confirmed on the radio (1_04_010); writing is untried.
 - **CW decode:** `TB;` (reply `TB` + status digit + 2-digit count + characters, a
   40-character buffer that empties on read), every poll cycle in CW and CWR while
   receiving, shown under the panadapter.
