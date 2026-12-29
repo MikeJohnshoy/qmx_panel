@@ -208,21 +208,22 @@ capture, `panadapter.py` the widget.
 - **VFOs:** `FA` and `FB` are the frequencies, `FR0/1/2` sets VFO A, VFO B or split,
   and the mode is read with `SP` then `FR`. Copy and swap read both and write with
   `FA` and `FB`. The dial (panadapter, demodulator, TCI) is the receive VFO. TCI
-  clients are told about split and cannot change it. Untried on the radio.
+  clients are told about split and cannot change it. VFO choice, copy and swap
+  work on the radio; the split transmit frequency is not yet checked.
 - **CW send and macros:** `KY text;`, needs Allow transmit. `RX;` does not cut off
   text the radio has buffered (tried), and no CAT command empties the buffer with
   TS-480 compatibility off. So the panel holds the text and feeds it a character at
   a time, keeping about 1.2 s queued, timed from the keyer speed. Stop, Escape,
   leaving the Radio tab and closing drop what is held and send `RX;`. `KY;` replying
   `KY2;` while text is still due means the key stopped the radio, and the rest is
-  dropped. Feeding is untried on the radio.
+  dropped.
   Ten macros with `{FIELD}`s, kept in the panel's settings. With the radio's TS-480
   compatibility on, `KY` takes a fixed 24 characters; the panel is written for it off.
 - **Presets and messages:** `MMPresets|Preset 1..16;` (number, Hz, 0 = empty) and
   `MMMessages|Message 1..12;` (50-character text), all 28 read on connect and when a
   list is opened, three per poll cycle. A save is `MM<path>=<value>;`, `MU;`, then a
   read back. The panel writes only on a Save button and does not save an empty value.
-  Reading is confirmed on the radio (1_04_010); writing is untried.
+  Reading and writing work on the radio (1_04_010), and saves survive a power cycle.
 - **CW decode:** `TB;` (reply `TB` + status digit + 2-digit count + characters, a
   40-character buffer that empties on read), every poll cycle in CW and CWR while
   receiving, shown under the panadapter.
@@ -267,7 +268,7 @@ capture, `panadapter.py` the widget.
 - Not built: I/Q to clients, CW text (`cw_macros`). A client that asks for
   `iq_start` gets no answer, and the line is logged.
 - WSJT-X needs a version with TCI support, such as WSJT-X Improved, or JTDX.
-- Log4OM has a TCI radio interface (made for SunSDR radios). Not yet tried.
+- Log4OM works with the panel through its TCI radio interface.
 
 ## 6. Language
 
