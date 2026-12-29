@@ -7,19 +7,25 @@ for other programs.
 radio's front panel), **Terminal** (the QMX's own terminal menus, where all its
 settings are) and **Extensions** (settings the radio cannot hold, kept on the PC).
 
-Works on a QMX+: frequency, mode, band, keyer speed, RIT, CW decode, the I/Q
-panadapter, listening through the PC speakers, and TCI control and audio with
-WSJT-X (FT8 decodes; Tune and several FT8 cycles into a dummy load with good
-power). Tested on a fake radio and fake sound devices only: the keyer mode
-drop-down, the Pwr button, the saved sound devices, the QMX volume restore, the
-panadapter peak trace and the TCI settings on the Extensions tab. JTDX and Log4OM
-are untried.
+Works on a QMX+: frequency, mode, band, keyer speed and keyer mode, RIT, CW decode,
+the Pwr button, the I/Q panadapter with its peak trace, listening through the PC
+speakers, the saved QMX volume, and TCI control and audio with WSJT-X (FT8 decodes;
+Tune and several FT8 cycles into a dummy load with good power). Tested on a fake
+radio only: VFO A and B and split. JTDX and Log4OM are untried.
 
 ## Radio tab
 
     py -m pip install -r requirements.txt     (once, and after an update that adds a package)
     py -m qmx_panel                           (or: py -m qmx_panel --port COM3)
 
+- **VFO A and B:** VFO A is above VFO B. The one in use is bright and the other
+  dim, with RX and TX beside them. **VFO A**, **VFO B** and **Split** choose the
+  radio's VFO mode (in split you receive on A and transmit on B), **A to B** and
+  **B to A** copy a frequency, and **Swap** exchanges them. Either display can be
+  tuned by its digits. Band, "Go to" and clicks on the panadapter tune the receive
+  VFO. RIT is greyed in split, where the radio ignores it. In split the panadapter
+  is centered on VFO A with a green line, and an amber TX line marks VFO B when it
+  is within the span.
 - Band and mode are drop-down lists left of the frequency. The **Pwr** button at
   top right has a green lamp while the radio answers, with RX or TX under it. Press
   it and confirm to stop transmitting, shut down audio and TCI, switch the radio
@@ -83,7 +89,7 @@ are untried.
   playing, so turn one of them down. This is also the audio TCI clients receive.
 - "Allow transmit" must be ticked before the TX button works. Opening the Terminal
   tab, closing the window or unticking it sends RX.
-- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX`, `RX`, `MU`, `Q9 0;`, `Q9 1;`, the RIT commands `RT`, `RC`, `RR`, `RU` and `RD`, `PS0` (the Pwr button) and `MM` sets of the CW passband, CW center and keyer mode.
+- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX`, `RX`, `MU`, `Q9 0;`, `Q9 1;`, the RIT commands `RT`, `RC`, `RR`, `RU` and `RD`, `FB` and `FR` (the VFOs), `PS0` (the Pwr button) and `MM` sets of the CW passband, CW center and keyer mode.
 - Opening the Terminal tab releases the serial port for it; the panel takes it
   back when you leave.
 
@@ -97,7 +103,7 @@ Settings are saved in `.qmx_panel\settings.json` in your home folder.
   is missing the panel says so and uses the default.
 - **QMX volume:** "Save this level" keeps the QMX's Windows playback volume (keep it
   at 100% to transmit). With "Restore the QMX volume level at startup" the panel
-  checks it at start and, if it differs or is muted, puts it back and says so. Only
+  checks it each time the radio connects and, if it differs or is muted, puts it back and says so. Only
   playback devices with QMX in their name are read or changed. This uses the
   `pycaw` package.
 - **TCI server:** run it or not, address, port, and "Auto TX audio level".
@@ -149,9 +155,10 @@ only.
   keyed the transmitter disconnects, the panel unkeys.
 - **The Terminal tab pauses TCI.** It needs the serial port. Meanwhile clients
   stay connected, see the last values, and cannot change anything.
-- **What it offers:** frequency (`vfo`, `dds`), mode (`modulation`: USB, LSB, CW,
-  CWR, AM, DIGU), PTT (`trx`), keyer speed. Split, RIT, XIT and drive read as off or
-  100, since the QMX+ has no CAT equivalent. Up to 4 clients at once.
+- **What it offers:** frequency (`vfo`, `dds`: the receive VFO), mode (`modulation`:
+  USB, LSB, CW, CWR, AM, DIGU), PTT (`trx`), keyer speed. In split a client is told
+  `split_enable` true and reads VFO B as channel 1; it cannot change split. RIT, XIT
+  and drive read as off or 100. Up to 4 clients at once.
 - The panel line "TCI on ..." on the Radio and Extensions tabs shows the clients and the last
   event, for example a refused transmit.
 - To check the server from another program, run maxibitx's
