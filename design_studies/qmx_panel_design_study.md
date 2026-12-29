@@ -1,6 +1,9 @@
 # qmx_panel: design study
 
-Status: 2026-12-26. The Terminal tab and the Radio tab's menu reader work on a QMX+ (firmware 1_04_010). Editing from the Radio tab works on the radio for yes/no and number values. The Panel tab (frequency, band, mode, TX state) is built and tested against a simulated radio, not yet run on the real one. Nothing else here has been built.
+Status: 2026-12-29. Working on a QMX+ (firmware 1_04_010): the Terminal tab,
+CAT control, RIT, CW decode, the I/Q panadapter, listening on the PC, and TCI
+control and audio with WSJT-X. Section 3a gives the window layout and what of it is
+still to build.
 
 ## 1. Goal
 
@@ -71,6 +74,30 @@ the digital-mode audio comes from qmx_panel's demodulator.
 - The panel is part of the same program, so rigctld and the UDP I/Q stream are
   not needed between them. rigctld can be added later for other programs.
 
+## 3a. The window
+
+- **Radio tab:** the radio's front panel. Band and mode left of the frequency; Pwr
+  top right with RX/TX under it; RIT; Go to; keyer speed, keyer mode, CW filter; the
+  panadapter; CW decode; S-meter; Allow transmit and TX. Pwr asks once, then unkeys,
+  stops audio and TCI, restores the radio's USB audio, sends `PS0;` and closes.
+- **Terminal tab:** the radio's own menus, for every radio setting.
+- **Extensions tab:** what the radio cannot hold, saved in
+  `.qmx_panel/settings.json`: sound devices (saved by name, restored at start), the
+  QMX's Windows playback volume (saved, checked and restored at start through
+  `pycaw`; only the QMX device is touched), and the TCI server.
+
+Still to build, in this order:
+
+1. **VFO A and B, split, the QMX way.** VFO A above VFO B, same size, the one in use
+   bright. Buttons VFO A, VFO B, Split, A to B, B to A, Swap. RIT greyed in split.
+   CAT: `FA`, `FB`, `FR`, `FT`, `SP`; copy and swap are done with `FA` and `FB`.
+2. **The radio's 16 frequency presets and 12 CW messages:** recall, and save to the
+   radio only on a Save button. Path: the `MM` menu rows (untried).
+3. **CW send:** pick a radio message into a text box, Send and Stop (`KY`, in pieces
+   for its 80-character buffer; needs Allow transmit).
+4. **Ten macro buttons** as in maxibitx, with `{MYCALL}`, `{PARK}` and further
+   fields; a macro naming an empty field is not sent. Edited on the Extensions tab.
+
 ## 4. What the QMX+ does and what qmx_panel does
 
 | Function | How |
@@ -90,16 +117,8 @@ limits, and no controls it cannot honour. The maxibitx panel supplies the layout
 only. A setting with a CAT command is a live control. A setting that exists only
 in the menus (CW passband, CW center, keyer mode, sidetone volume) is edited
 through the terminal path, with CAT paused. A control the radio has no
-equivalent for is left out or shown read-only. Tuning steps are the radio's
-enabled VFO tune rates.
-
-Controls from rigctl_panel that probably do not carry over:
-
-- **Power:** the CAT manual lists `PC` as a reading only.
-- **CW filter width:** `FW` is listed as read-only. Filter choice may have to be
-  made on the radio.
-- **SPOT, AGC speed, NR, a continuous passband slider:** the QMX+ has none.
-- **XIT:** no CAT command found. It could be imitated by moving `FA` on transmit.
+equivalent for is left out or shown read-only. Tuning is by the digits of
+the frequency display, Go to, and clicks on the panadapter.
 
 ## 4a. CW filters
 
@@ -154,25 +173,27 @@ Decisions:
 
 ## 4b. Panadapter
 
-Built on the I/Q stream (`Q9 1;`); the panel switches the radio's I/Q mode with a
-checkbox and puts the mode found at the start back when the Panel tab is left or
-the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
-`iq.py` the capture, `panadapter.py` the widget.
+Built on the I/Q stream (`Q9 1;`). It runs whenever the radio is connected; the
+mode found at the start is put back when the Terminal tab is opened or the window
+is closed. `spectrum.py` holds the arithmetic (no Tk, no audio), `iq.py` the
+capture, `panadapter.py` the widget.
 
-- **Capture:** 48 ksps complex baseband (I left, Q right). The dial is 12 kHz above
-  the baseband center, so the capture covers the dial minus 36 kHz to the dial plus
-  12 kHz. A 4096-point Hann FFT every 2048 samples (11.7 Hz bins, 23 frames a
-  second); level in dB below a full-scale complex tone.
-- **Views** (Hz around the marker, the place where a signal on the dial frequency
-  appears): 2 kHz (+-2000), 5 kHz (+-5000), 12 kHz (+-12000, the widest symmetrical
-  view and the default) and Full (-36000 to +12000). The view is centered on the
-  marker in every mode (decided 2026-12-27), so signals stay put when the mode
-  changes; at the capture's edge the view slides back inside it, so the 12 kHz and
-  Full views do not move in CW (the marker sits right of center) and the 12 kHz view
-  in CWR is centered. The frequency axis always runs upward to the right; it is
-  not flipped for LSB. The shaded passband is drawn from the radio's `FW` width: USB
-  and DIGI above the dial, LSB below, AM both sides, CW and CWR centered on the CW
-  center above or below the dial.
+- **Capture:** 48 ksps complex baseband (I left, Q right), centered so that the
+  receive frequency is at +12 kHz: it covers 36 kHz below to 12 kHz above the
+  receive frequency. Hann FFT, hop 2048 samples (23 frames a second), level in dB
+  below a full-scale complex tone.
+- **Spans:** 5, 10 (default) and 24 kHz, the whole width of the picture, with 16384,
+  8192 and 4096 points. The view is always centered on the marker, the place where a
+  signal on the dial frequency appears. Columns beyond the capture stay empty (the
+  right edge of the 24 kHz span in CW or with negative RIT). The axis runs upward to
+  the right in every mode. The shaded passband is drawn from the radio's `FW` width:
+  USB and DIGI above the dial, LSB below, AM both sides, CW and CWR centered on the
+  CW center.
+- **RIT:** the capture moves with the receive frequency, so the panel shifts it by
+  the RIT: a carrier on the dial and the amber marker stay put, and the RX marker and
+  passband shade are drawn RIT away. The demodulated audio follows with no change.
+- **Peak trace:** each column holds its peak and falls 2.5% of the level scale per
+  frame (about 30 dB/s); it restarts on retune.
 - **CW offset:** a carrier on the dial appears at the CW offset above the dial in CW
   (measured, +12.7 kHz in the baseband) and, by the same rule, below it in CWR
   (not yet measured). The amber marker, the passband and click-to-tune use the
@@ -194,36 +215,16 @@ the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
   filter; the output is muted during transmit. The filter delays the audio by half
   its length (up to about 40 ms). Playback uses a small buffer between the two
   sound clocks. The same audio goes to TCI clients next.
-- Panel layout (2026-12-28): digit tuning on the frequency display (wheel over a
-  digit, or click and arrow keys), band and mode as drop-down lists, the CW filter
-  map in a pop-up that closes on a choice, keyer speed, keyer mode and the filter button
-  only in CW and CWR, the Radio tab greyed out (`--radio-tab` turns it on), the panadapter on
-  whenever the radio is connected and as wide as the window, with a larger FFT in the
-  narrow views (16384 points at 2 kHz, 8192 at 5 kHz, 4096 otherwise; hop 2048).
-- RIT (2026-12-28, built, untried on the radio): RX and TX displays, RIT on/off, clear,
-  step (`RR`), digit tuning of the offset. The format of the radio's `IF` reply is taken
-  from the CAT manual (offset `+0200`, then the RIT status); if it does not match, RIT
-  stays off the panel. Whether `RU` and `RD` set or move the offset depends on a menu
-  setting, so the link probes it once with two `RU001;` steps. Measured on WWV 15 MHz
-  (2026-12-28): with RIT +2000 the carrier moved 2000 Hz below the dial marker, so the
-  radio's I/Q capture is centered on the receive frequency (dial plus RIT). Decision
-  (Mike, 2026-12-28): the display stays centered on the dial, so the panel maps the
-  capture's axis by the RIT (`Display.step(..., rit_hz)`): a carrier on the dial and
-  the amber marker stay put, the RX marker is drawn RIT away, the passband shade follows
-  the RX marker, and the view slides inside the shifted capture. The audio made for
-  Listen and TCI follows the RIT with no change, since the demodulator takes the
-  capture's center as the receive frequency.
-- CW decode (2026-12-28): the radio's decoder text is read with `TB;` (CAT manual
-  1_04_003: reply `TB` + status digit + 2-digit count + characters; 40-character buffer that
-  drops new text when full and empties on read), every poll cycle in CW and CWR while
-  receiving, logged to `cat.log` when non-empty, shown in a box under the panadapter.
-  Untried on the radio; the reply layout is from the manual.
+- **CW decode:** `TB;` (reply `TB` + status digit + 2-digit count + characters, a
+  40-character buffer that empties on read), every poll cycle in CW and CWR while
+  receiving, shown under the panadapter.
+- **RIT CAT:** `RT`, `RC`, `RR`, `RU`, `RD`; offset and state read from `IF`. Whether
+  `RU` and `RD` set or move the offset depends on a menu setting, so the link probes
+  it once.
+- **Keyer mode:** `MMCW|CW Keyer|Keyer mode=<name>;` with `MU;` (untried on the
+  radio; only the four names are sent).
 - Open: the CWR sign and the CW offset rule on a second band; whether `RX outside
-  band` limits the capture near the band edges. Still to do from the 2026-12-28
-  list: keyer memories, and the Radio tab replacing the Terminal tab. Keyer mode is
-  a drop-down in the CW row: `MMCW|CW Keyer|Keyer mode;` reads it and
-  `MMCW|CW Keyer|Keyer mode=<name>;` with `MU;` sets it (path form from the CAT manual
-  1_04_003; untried on the radio; the panel sends only the four names).
+  band` limits the capture near the band edges.
 
 ## 5. TCI
 
@@ -239,8 +240,8 @@ the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
   or 100: the QMX+ has no CAT command for them.
 - PTT: refused (`trx:0,false;`) unless "Allow transmit" is ticked; another client
   cannot unkey the one that keyed; the panel unkeys when that client leaves.
-- TCI works while the Panel tab is showing, because the CAT link holds the port
-  only then. A second serial port (build step 4) would lift that.
+- TCI is paused while the Terminal tab holds the serial port. A second serial port
+  would lift that.
 - TCI audio (built, tested on a fake radio only): 64-byte header of sixteen
   little-endian uint32 (receiver, rate, format, codec, crc, length, type, channels),
   then samples; formats int16, int24, int32, float32; types I/Q, RX audio, TX audio,
@@ -249,7 +250,7 @@ the window is closed. `spectrum.py` holds the arithmetic (no Tk, no audio),
   `audio_stream_sample_type`, `audio_stream_channels`, `audio_stream_samples`,
   `tx_stream_audio_buffering`, `audio_start`, `audio_stop`.
 - Receive: the demodulator's audio before the speaker volume (with the AGC off, the volume is a fixed gain in the audio itself, so clients get it too), decimated for the
-  client's rate. A client's `audio_start` switches I/Q on in the panel.
+  client's rate. A client's `audio_start` switches I/Q on if it is not running yet.
 - Transmit: the server pulls audio with TX_CHRONO frames (1024 stereo frames each,
   at least 250 ms ahead); the client answers with TX audio frames; the left channel
   is played to the QMX's USB sound input. Auto TX audio level (peak tracker, up to
@@ -278,12 +279,13 @@ The cost: maxibitx's C filters and decoder are not reused directly.
 qmx_panel/
   README.md  LICENSE  requirements.txt  .gitattributes  .gitignore
   design_studies/  this study
-  qmx_panel/       radio.py term.py terminal_core.py terminal_view.py tx_guard.py
-                   theme.py menu_model.py menu_reader.py menu_edit.py
-                   settings_view.py link.py bands.py panel_view.py
-                   later: audio.py tci.py spectrum.py
-  tests/           fake_qmx.py (CAT and terminal menus), test_menu.py,
-                   test_terminal.py, test_edit.py, test_link.py, data/ (real terminal captures)
+  qmx_panel/       radio.py link.py term.py terminal_core.py terminal_view.py tx_guard.py
+                   panel_view.py panadapter.py spectrum.py iq.py demod.py audio_out.py
+                   extensions_view.py settings.py winvolume.py theme.py bands.py
+                   tci.py tci_audio.py ws.py
+                   menu_model.py menu_reader.py menu_edit.py settings_view.py (menu
+                   outline reader and editor, not shown in the window)
+  tests/           fake_qmx.py (CAT and terminal menus), test_*.py, data/
   tools/           qmx_bench.py  qmx_term_capture.py
 ```
 
@@ -291,23 +293,8 @@ License: GPL-3.0, matching maxibitx.
 
 ## 8. Build order
 
-The Settings window comes first. It needs only the serial port, so it was
-built and tested before the audio and TCI questions are answered. See
-`qmx_settings_menu_study.md`.
-
-| Step | Content | Done when |
-|---|---|---|
-| 1 | Terminal tab: the radio's own terminal menus in a window, with a transmit guard | Done; works on a QMX+ |
-| 2 | Radio tab: read the whole menu tree from the radio (read-only), cache it, show current values | Done; the Configuration tree reads on a QMX+ |
-| 3 | Editing from the Radio tab: yes/no and numbers; list values built, not yet tried on the radio; text entries not built. Protected rows stay locked | Done; Sidetone volume and Keyer swap set and read back on a QMX+ |
-| 4 | Second serial port, so menus and CAT can work together | Menu open while the dial keeps tuning |
-| 5 | `tools/qmx_bench.py` tests that are still open: `--find`, transmit (section 9) | Bench questions answered |
-| 6 | CAT panel: band, frequency, mode, tuning steps from the radio's tune rates, S-meter (frequency, mode, band, tuning steps, keyer speed and filter width work on a QMX+; the CW filter map is built and untried; RIT, volume and split not built; the S-meter bar is untried and shows the radio's `SM` dB reading on a 0 to 80 scale, without S-unit labels) | The panel and the radio's display stay in step |
-| 7 | Audio pass-through to speakers | Receive audio is clean |
-| 8 | TCI control and TCI audio (built, untried on a client) | Log4OM follows the radio; an FT8 contact is made |
-| 9 | CW macros, typed text, decoded text | A CW contact is made from the panel |
-| 10 | I/Q mode: panadapter with click to tune (works on the radio), demodulation to the PC speakers (works on the radio), TCI audio (built, untried on the radio) | FT8 and CW still work with it on |
-| Phase 2 | SSB voice | |
+The list in section 3a. After it: a second serial port (menus and CAT together),
+then phase 2, SSB voice.
 
 ## 9. Bench questions
 
@@ -355,14 +342,15 @@ question 8 waits for the audio pass-through (step 7).
 
 ## 10. Decisions
 
-- Panadapter switch with both modes: agreed.
+- The panadapter runs whenever the radio is connected.
 - Digital-mode audio for TCI clients is demodulated from I/Q by qmx_panel; no
   headphone-jack cable to the PC (2026-12-26).
-- The Radio tab is not polished further; settings work is done in the Terminal
-  tab (2026-12-26).
+- Radio settings are made in the Terminal tab; the menu outline is not shown
+  (2026-12-29).
+- The panel may save CW messages and frequency presets to the radio (2026-12-29).
 - The panel reflects the QMX+'s own controls (names, steps, limits); the maxibitx layout is only a frame (2026-12-26).
 - Python: proposed in section 6, assumed from here on.
-- Settings menu first (2026-12-20), single serial port at first.
+- One serial port for now.
 - Open: in phase 2, SSB from the PC microphone only, or also a microphone at
   the radio?
 
