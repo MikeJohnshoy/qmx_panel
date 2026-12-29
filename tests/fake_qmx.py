@@ -29,7 +29,12 @@ class FakeQMX:
         self.rit_relative = False          # "CAT RU and RD": RU and RD move the offset instead of setting it
         self.if_format = True              # False: IF is not understood
         self.mm = {"cw|cw passband": "300", "cw|cw center": "700", "cw|cw keyer|keyer mode": "Ultimatic"}   # menu rows by lower-case path
+        for n in range(1, 17):
+            self.mm[f"presets|preset {n}"] = "7034700" if n == 1 else "0"
+        for n in range(1, 13):
+            self.mm[f"messages|message {n}"] = ""
         self.tb = ""                       # decoded CW waiting to be read with TB
+        self.keyed_text = []               # CW texts sent with KY
         self.mm_sets = []                  # (path, value) from MM sets
         self.cat_log = []                  # every CAT command received
         self.tree = json.loads(DATA.read_text())["root"]
@@ -48,6 +53,7 @@ class FakeQMX:
 
     # ---- serial API
     power = True
+    keyed_text = ()                    # set per radio below
     vfo = "A"                          # "A", "B" or "S" (split)
     def open(self): pass
     def close(self): pass
@@ -93,6 +99,7 @@ class FakeQMX:
         elif c == "PC": r = "PC56" if self.state["TQ"] == "1" else "PC00"
         elif c == "SW": r = "SW111" if self.state["TQ"] == "1" else "SW"
         elif c == "MU": pass
+        elif c.startswith("KY "): self.keyed_text.append(c[3:])
         elif c in ("FR0", "FR1", "FR2"): self.vfo = "ABS"[int(c[2])]
         elif c == "FR": r = "FR1" if self.vfo == "B" else "FR0"
         elif c == "SP": r = "SP1" if self.vfo == "S" else "SP0"

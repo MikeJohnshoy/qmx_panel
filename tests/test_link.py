@@ -111,7 +111,7 @@ class LinkTests(unittest.TestCase):
     def test_only_listed_commands_can_be_sent(self):
         link = RadioLink(lambda: "COM9", factory=Fake())
         for bad in ("Q9 2;", "Q91;", "Q9;", "TA1500;", "MD8;", "MD9;", "MD4;", "FA7030000;", "ID;",
-                    "FA00007030000;\r", "FA00007030000;\n", "TX", "KY CQ;", "RX;;"):
+                    "FA00007030000;\r", "FA00007030000;\n", "TX", "KY CQ;TX;", "RX;;"):
             with self.assertRaises(ValueError, msg=bad):
                 link.send(bad)
         for ok in ("FA00007030000;", "MD3;", "BU;", "BD;", "TX;", "RX;", "Q9 0;", "Q9 1;"):

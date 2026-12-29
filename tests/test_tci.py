@@ -311,7 +311,7 @@ class ServerTests(unittest.TestCase):
                     "audio_start:0;", "iq_start:0;", "tune:0,true;", "FA14074000;", "Q9 1;"):
             c.send(cmd)
         time.sleep(0.5)
-        sent = [x for x in self.radio.cat_log if x not in ("FA", "FB", "FR", "SP", "MD", "TQ", "SM", "KS", "FW", "PC", "SW", ";", "", "ID", "MMCW|CW passband", "MMCW|CW center", "MMCW|CW offset", "MMCW|CW Keyer|Keyer mode", "TB", "Q9", "IF", "RR", "RT")]
+        sent = [x for x in self.radio.cat_log if x not in ("FA", "FB", "FR", "SP", "MD", "TQ", "SM", "KS", "FW", "PC", "SW", ";", "", "ID", "MMCW|CW passband", "MMCW|CW center", "MMCW|CW offset", "MMCW|CW Keyer|Keyer mode", "TB", "Q9", "IF", "RR", "RT") and not (x.startswith(("MMPresets|", "MMMessages|")) and "=" not in x)]
         for x in sent:
             self.assertRegex(x, r"^(FA\d{11}|MD[123567]|KS\d{3}|TX|RX)$")
         c.close()
