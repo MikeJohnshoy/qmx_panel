@@ -43,6 +43,8 @@ def setup_style(root):
     s.map(".", foreground=[("disabled", DIM)])
     s.configure("TFrame", background=GROUND)
     s.configure("TLabel", background=GROUND, foreground=TEXT)
+    s.configure("TLabelframe", background=GROUND, bordercolor=LINE)
+    s.configure("TLabelframe.Label", background=GROUND, foreground=MUTED, font=(ui, 11, "bold"))
     s.configure("Muted.TLabel", foreground=MUTED)
     s.configure("Warn.TLabel", foreground=AMBER, font=(ui, 11, "bold"))
     s.configure("TButton", background=TILE, foreground=TEXT, padding=(10, 6),

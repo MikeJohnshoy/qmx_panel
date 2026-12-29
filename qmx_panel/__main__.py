@@ -1,24 +1,24 @@
-"""python -m qmx_panel [--port COMn] [--cache FILE]
+"""python -m qmx_panel [--port COMn] [--tci-port N] [--tci-bind ADDRESS]
 
-Three tabs: Panel (frequency, band, mode, transmit state), Terminal (the QMX's
-own terminal applications) and Radio (the menus as an outline; double-click a
-value to set it; greyed out until --radio-tab). Only one tab uses the serial port at a time: the Panel's CAT
-link runs while its tab is shown and is stopped when another tab is chosen. A TCI
-server (default port 50001, this computer only) lets Log4OM, WSJT-X Improved and
-JTDX read and set the frequency and mode and key the transmitter."""
+Three tabs: Radio (the radio's front panel), Terminal (the QMX's own terminal
+applications, where all its settings are) and Extensions (settings the radio
+cannot hold, kept on the PC). The serial port has one user at a time: the CAT
+link stops while the Terminal tab is shown. A TCI server (default port 50001,
+this computer only) lets Log4OM, WSJT-X Improved and JTDX read and set the
+frequency and mode and key the transmitter. --tci-port and --tci-bind override
+the saved TCI settings for one run; --tci-port 0 turns TCI off."""
 import argparse
 import tkinter as tk
 from pathlib import Path
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from . import theme
-from .menu_model import enabled_tune_rates, load_tree, save_tree
+from .extensions_view import ExtensionsView, missing_devices
 from .link import RadioLink
-from .menu_reader import edit_menu, read_menu
 from .panel_view import PanelView
 from .radio import qmx_ports
-from .settings_view import RadioMenuView
-from .tci import DEFAULT_PORT, TciServer
+from .settings import DEVICE_KEYS, Settings
+from .tci import TciServer, qmx_tx_player
 from .terminal_view import TerminalView
 
 LOG_DIR = Path.home() / ".qmx_panel" / "last_read"
@@ -27,13 +27,9 @@ LOG_DIR = Path.home() / ".qmx_panel" / "last_read"
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port")
-    ap.add_argument("--tci-port", type=int, default=DEFAULT_PORT,
-                    help="TCI port for Log4OM, WSJT-X Improved and JTDX (0 turns TCI off)")
-    ap.add_argument("--tci-bind", default="127.0.0.1",
-                    help="address TCI listens on (this computer only, unless you change it)")
-    ap.add_argument("--radio-tab", action="store_true",
-                    help="turn on the Radio tab, which is not finished and is greyed out otherwise")
-    ap.add_argument("--cache", default=str(Path.home() / ".qmx_panel" / "menu.json"))
+    ap.add_argument("--tci-port", type=int,
+                    help="TCI port for this run (0 turns TCI off)")
+    ap.add_argument("--tci-bind", help="address TCI listens on for this run")
     args = ap.parse_args()
 
     def port():
@@ -50,78 +46,97 @@ def main():
     cat_log.parent.mkdir(parents=True, exist_ok=True)
     cat_log.write_text("", encoding="utf-8")
     link = RadioLink(port, log_path=cat_log)
-    panel = PanelView(nb, link)
-    nb.add(panel, text="Panel")
+    settings = Settings()
+    devices = {k: settings.device_at_start(k) for k in DEVICE_KEYS}     # this run's choices
+    panel = PanelView(nb, link, power_off=lambda: power_off(), listen_device=devices["listen_device"])
+    panel.panadapter.capture.choice = devices["iq_device"]
+    nb.add(panel, text="Radio")
 
-    if args.tci_port:
-        try:
-            panel.tci = TciServer(link, lambda: panel.tx_ok, args.tci_port, args.tci_bind,
-                                  auto_level=lambda: panel.tx_auto_level)
-            panel.panadapter.tci = panel.tci
-        except OSError as e:
-            panel.tci_var.set(f"TCI is off: port {args.tci_port} could not be opened ({e})")
+    def start_tci():
+        """(Re)start the TCI server as the settings say."""
+        if panel.tci:
+            panel.tci.stop()
+            panel.tci = panel.panadapter.tci = None
+        on = settings["tci_enabled"] if args.tci_port is None else args.tci_port != 0
+        number = args.tci_port or settings["tci_port"]
+        bind = args.tci_bind or settings["tci_bind"]
+        if not on:
+            panel.tci_var.set("TCI is off")
+        else:
+            try:
+                panel.tci = TciServer(link, lambda: panel.tx_ok, number, bind,
+                                      tx_player_factory=lambda: qmx_tx_player(devices["tx_device"]),
+                                      auto_level=lambda: settings["auto_level"])
+                panel.panadapter.tci = panel.tci
+            except OSError as e:
+                panel.tci_var.set(f"TCI is off: {bind}:{number} could not be opened ({e})")
+
+    def apply_device(key, name):
+        devices[key] = name
+        if key == "iq_device":
+            panel.panadapter.set_capture_device(name)
+        elif key == "listen_device":
+            panel.panadapter.set_listen_device(name)
+
+    def apply_tci():
+        args.tci_port = args.tci_bind = None        # the choice on the tab replaces the command line
+        start_tci()
 
     term = TerminalView(nb, port)
     nb.add(term, text="Terminal")
-
-    def read(progress):
-        if term.ctl and term.ctl.is_open:
-            raise RuntimeError("close the Terminal tab first")
-        p = port()
-        if not p:
-            raise RuntimeError("no QMX serial port found")
-        fw, root, ok = read_menu(p, progress=progress, log_dir=LOG_DIR)
-        save_tree(args.cache, fw, root)
-        if not ok:
-            raise RuntimeError("the radio did not return to CAT mode; restart it with its power knob")
-        return fw, root
-
-    def edit(path, name, target):
-        if term.ctl and term.ctl.is_open:
-            raise RuntimeError("close the Terminal tab first")
-        p = port()
-        if not p:
-            raise RuntimeError("no QMX serial port found")
-        old, new, back, ok = edit_menu(p, path, name, target, log_dir=LOG_DIR.parent / "last_edit")
-        if not ok:
-            raise RuntimeError(f"{name} reads {back} but the radio did not return to CAT mode; "
-                               "restart it with its power knob")
-        return old, new, back
-
-    def save_cache():
-        if view.root_node:
-            save_tree(args.cache, view.firmware, view.root_node)
-
-    view = RadioMenuView(nb, read_callback=read, edit_callback=edit, saved_callback=save_cache)
-    nb.add(view, text="Radio", state="normal" if args.radio_tab else "disabled")
-    if Path(args.cache).exists():
-        fw, root = load_tree(args.cache)
-        view.load(root, fw, "(saved from the last read)")
+    ext = ExtensionsView(nb, settings, apply_device, apply_tci)
+    nb.add(ext, text="Extensions")
+    start_tci()
 
     def tab_changed(_e):
-        if nb.select() == str(panel):
-            if Path(args.cache).exists():
-                try:
-                    panel.set_steps(enabled_tune_rates(load_tree(args.cache)[1]))
-                except (OSError, ValueError, KeyError):
-                    pass
-            link.start()
-        else:
+        if nb.select() == str(term):
             panel.panadapter.leave()
             link.stop()
-        if nb.select() != str(term):
+        else:
             term.close("Left the Terminal tab.")
+            link.start()
+        if nb.select() == str(ext):
+            ext.load_devices()
+            ext.show_volume()
     nb.bind("<<NotebookTabChanged>>", tab_changed)
 
-    def on_close():
+    def shut_down():
+        """Stop what uses the radio, then close the window."""
         panel.panadapter.leave()
         if panel.tci:
             panel.tci.stop()
+            panel.tci = panel.panadapter.tci = None
         link.stop()
         term.close("Window closed.")
         win.destroy()
-    win.protocol("WM_DELETE_WINDOW", on_close)
-    win.after(200, lambda: tab_changed(None))
+
+    def power_off():
+        panel.allow_tx.set(False)
+        panel._allow_changed()
+        if panel.tci:
+            panel.tci.stop()
+            panel.tci = panel.panadapter.tci = None
+        panel.panadapter.leave()
+        if not link.power_off():
+            messagebox.showwarning("Pwr", "The radio still answers, or did not get the command. "
+                                   "Turn it off with its power knob.", parent=win)
+        shut_down()
+    win.protocol("WM_DELETE_WINDOW", shut_down)
+
+    def show_tci():
+        ext.tci_var.set(panel.tci.describe() if panel.tci else panel.tci_var.get())
+        win.after(1000, show_tci)
+
+    def at_start():
+        told = missing_devices(settings, ext.load_devices())
+        told.append(ext.restore_at_start())
+        told = [t for t in told if t]
+        if told:
+            ext.note("\n".join(told))
+            panel.note("; ".join(told))
+        tab_changed(None)
+        show_tci()
+    win.after(200, at_start)
     win.mainloop()
 
 

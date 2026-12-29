@@ -19,13 +19,13 @@ NFFT = 4096                # 11.7 Hz per bin
 HOP = NFFT // 2            # new samples per frame: 23 frames a second
 # The block length each view uses: the narrow views need finer bins to show
 # detail (16384 gives 2.9 Hz per bin, 8192 gives 5.9 Hz).
-VIEW_NFFT = {"2 kHz": 16384, "5 kHz": 8192, "12 kHz": 4096, "Full": 4096}
+VIEW_NFFT = {"5 kHz": 16384, "10 kHz": 8192, "24 kHz": 4096}
 
 # Views: (lowest, highest) Hz around the marker (where a signal on the dial
-# appears). Each lies inside the capture when the marker is on the dial.
-VIEWS = {"2 kHz": (-2000, 2000), "5 kHz": (-5000, 5000),
-         "12 kHz": (-12000, 12000), "Full": (-36000, 12000)}
-DEFAULT_VIEW = "12 kHz"
+# appears). A view's name is its full width.
+VIEWS = {"5 kHz": (-2500, 2500), "10 kHz": (-5000, 5000), "24 kHz": (-12000, 12000)}
+DEFAULT_VIEW = "10 kHz"
+PEAK_FALL = 0.025          # the peak trace falls this much of the level scale per frame (about 30 dB/s)
 CAPTURE_LOW = -36000       # the capture's edges, Hz from the dial
 CAPTURE_HIGH = 12000
 MAX_ROWS = 4               # waterfall rows added per redraw, at most (one per frame, 23 a second)
@@ -160,11 +160,13 @@ BACK = (12, 12, 12)
 SHADE = (26, 40, 62)
 AREA = (28, 78, 118)
 LINE = (143, 211, 244)
+PEAK = (190, 134, 52)
 
 
-def trace_rgb(levels, height, shade=None):
+def trace_rgb(levels, height, shade=None, peak=None):
     """The spectrum as a filled trace. shade = (first column, last column) gets
-    a lighter background (the receive passband)."""
+    a lighter background (the receive passband). peak is a second set of levels
+    drawn as a line."""
     width = len(levels)
     img = np.empty((height, width, 3), dtype=np.uint8)
     img[:] = BACK
@@ -175,6 +177,12 @@ def trace_rgb(levels, height, shade=None):
     top = np.round((1.0 - np.asarray(levels)) * (height - 1)).astype(int)
     rows = np.arange(height)[:, None]
     img[rows > top[None, :]] = AREA
+    if peak is not None:
+        high = np.round((1.0 - np.asarray(peak)) * (height - 1)).astype(int)
+        prev = np.concatenate((high[:1], high[:-1]))        # join the steps into one line
+        on = (rows >= np.minimum(high, prev)[None, :]) & (rows <= np.maximum(high, prev)[None, :])
+        on &= (np.asarray(peak) > 0)[None, :]
+        img[on] = PEAK
     img[rows == top[None, :]] = LINE
     return img
 
@@ -249,24 +257,32 @@ class Display:
         self.level = AutoLevel()
         self.fall = Waterfall(width, fall_height)
         self.trace = None                      # the smoothed levels, one per column
+        self.peak = None                       # the falling peaks, one per column
+        self.show_peak = True
         self.seen = None                       # the dial and span the waterfall was recorded at
 
-    def span_for(self, mode, cw_offset_hz, rit_hz=0):
+    def span_for(self, mode, cw_offset_hz):
         """(low, high) Hz from the dial that the display shows. The view is
         centered on the marker, where a signal on the dial frequency appears, so
-        signals stay put when the mode changes or the RIT moves. The radio's
-        capture is centered on the receive frequency, the dial plus the RIT, so
-        it reaches CAPTURE_LOW + rit to CAPTURE_HIGH + rit from the dial; where
-        the view would go beyond that it slides back inside."""
+        signals stay put when the mode changes or the RIT moves. Where the view
+        reaches beyond the radio's capture, those columns stay empty."""
         lo, hi = view_range(self.view)
         shift = tune_shift(mode, cw_offset_hz)
-        lo, hi = lo + shift, hi + shift
-        top, bottom = CAPTURE_HIGH + rit_hz, CAPTURE_LOW + rit_hz
-        if hi > top:
-            lo, hi = lo - (hi - top), top
-        if lo < bottom:
-            lo, hi = bottom, hi + (bottom - lo)
-        return lo, hi
+        return lo + shift, hi + shift
+
+    def _columns(self, frame, lo, hi, rit_hz):
+        """A frame's level in dB for each column, and which columns the capture
+        covers. The capture is centered on the receive frequency, rit_hz above
+        the dial."""
+        edges = np.linspace(lo, hi, self.width + 1)
+        inside = np.where((edges[:-1] >= CAPTURE_LOW + rit_hz) & (edges[1:] <= CAPTURE_HIGH + rit_hz))[0]
+        covered = np.zeros(self.width, dtype=bool)
+        px = np.zeros(self.width, dtype=np.float32)
+        if len(inside):
+            a, b = inside[0], inside[-1] + 1
+            covered[a:b] = True
+            px[a:b] = to_pixels(frame, edges[a] - rit_hz, edges[b] - rit_hz, b - a)
+        return px, covered
 
     def set_view(self, name):
         view_range(name)
@@ -280,48 +296,54 @@ class Display:
             self.width = width
             self.fall = Waterfall(width, self.fall_height)
             self.trace = None
+            self.peak = None
             self.seen = None
 
     def clear(self):
         self.fall.clear()
         self.trace = None
+        self.peak = None
 
     def step(self, frames, dial_hz, mode, width_hz, pitch_hz, cw_offset_hz, smoothing=0.5, rit_hz=0):
-        """Add a waterfall row for each new frame and draw. The waterfall restarts
-        when the dial or the RIT moves or the view slides."""
-        lo, hi = self.span_for(mode, cw_offset_hz, rit_hz)
+        """Add a waterfall row for each new frame and draw. The waterfall and the
+        peaks restart when the dial or the RIT moves or the view changes."""
+        lo, hi = self.span_for(mode, cw_offset_hz)
         if (dial_hz, rit_hz, lo, hi) != self.seen:
             self.seen = (dial_hz, rit_hz, lo, hi)
             self.fall.clear()
+            self.peak = None
         for frame in frames[-MAX_ROWS:]:
-            # A frame's axis is relative to the receive frequency, rit_hz above the dial.
-            levels = self.level.levels(to_pixels(frame, lo - rit_hz, hi - rit_hz, self.width))
+            px, covered = self._columns(frame, lo, hi, rit_hz)
+            levels = np.zeros(self.width)
+            if covered.any():
+                levels[covered] = self.level.levels(px[covered])
             self.trace = levels if self.trace is None else smoothing * self.trace + (1 - smoothing) * levels
+            self.peak = levels if self.peak is None else np.maximum(levels, self.peak - PEAK_FALL)
             self.fall.push(levels)
         trace = self.trace if self.trace is not None else np.zeros(self.width)
         band = passband_marker(mode, width_hz, pitch_hz)
         band = (band[0] + rit_hz, band[1] + rit_hz)         # the radio listens at the receive frequency
         shade = (axis_to_pixel(band[0], self.width, lo, hi), axis_to_pixel(band[1], self.width, lo, hi))
-        top = trace_rgb(trace, self.trace_height, shade)
+        top = trace_rgb(trace, self.trace_height, shade, self.peak if self.show_peak else None)
         return np.vstack((top, self.fall.rgb()))
 
-    def dial_column(self, mode, cw_offset_hz, rit_hz=0):
+    def dial_column(self, mode, cw_offset_hz):
         """The column where a signal on the dial (transmit) frequency appears."""
-        lo, hi = self.span_for(mode, cw_offset_hz, rit_hz)
+        lo, hi = self.span_for(mode, cw_offset_hz)
         return axis_to_pixel(tune_shift(mode, cw_offset_hz), self.width, lo, hi)
 
     def rx_column(self, mode, cw_offset_hz, rit_hz=0):
         """The column where a signal on the receive frequency (the dial plus the RIT) appears."""
-        lo, hi = self.span_for(mode, cw_offset_hz, rit_hz)
+        lo, hi = self.span_for(mode, cw_offset_hz)
         return axis_to_pixel(tune_shift(mode, cw_offset_hz) + rit_hz, self.width, lo, hi)
 
-    def axis_at(self, x, mode, cw_offset_hz, rit_hz=0):
+    def axis_at(self, x, mode, cw_offset_hz):
         """Hz from the dial at pixel column x."""
-        lo, hi = self.span_for(mode, cw_offset_hz, rit_hz)
+        lo, hi = self.span_for(mode, cw_offset_hz)
         return pixel_to_axis(x, self.width, lo, hi)
 
-    def ticks(self, dial_hz, mode, cw_offset_hz, rit_hz=0):
+    def ticks(self, dial_hz, mode, cw_offset_hz):
         """Frequency marks for the signals shown: a signal on the dial frequency
         is labelled with the dial frequency, in CW too."""
-        lo, hi = self.span_for(mode, cw_offset_hz, rit_hz)
+        lo, hi = self.span_for(mode, cw_offset_hz)
         return ticks(dial_hz - tune_shift(mode, cw_offset_hz), lo, hi, self.width)

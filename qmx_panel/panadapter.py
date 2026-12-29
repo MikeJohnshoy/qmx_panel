@@ -1,4 +1,4 @@
-"""The panadapter on the Panel tab: spectrum over waterfall from the radio's I/Q
+"""The panadapter on the Radio tab: spectrum over waterfall from the radio's I/Q
 stream. Clicking a signal tunes the radio so the signal lands where the radio
 expects it (on the dial; in CW at the CW offset). The drawing is in spectrum.py;
 this file is the Tk widget and the switching of the radio's I/Q mode."""
@@ -12,7 +12,7 @@ from . import spectrum, theme
 from .audio_out import AudioOut, default_output, output_devices
 from .bands import format_frequency
 from .demod import Demodulator
-from .iq import IqCapture, IqError
+from .iq import IqCapture, IqError, _sounddevice as _sd
 
 TICK_MS = 60
 LABEL_H = 16
@@ -20,17 +20,12 @@ WIDTH = 860                              # the starting width; the canvas then f
 MIN_WIDTH, MAX_WIDTH = 400, 1800
 TRACE_H = 110
 FALL_H = 150
-def _sd():
-    from .iq import _sounddevice
-    return _sounddevice()
-
-
 STALE_S = 1.0                            # no frames for this long: say so
 RETRY_S = 2.5                            # wait this long before asking the radio or the capture again
 
 
 class PanadapterView(ttk.Frame):
-    def __init__(self, master, link, tune, capture=None, tune_rx=None, **kw):
+    def __init__(self, master, link, tune, capture=None, tune_rx=None, listen_device="", **kw):
         super().__init__(master, **kw)
         self.link = link
         self.tune = tune                 # called with a dial frequency in Hz
@@ -38,7 +33,6 @@ class PanadapterView(ttk.Frame):
         self.capture = capture or IqCapture()
         self.width = WIDTH
         self.display = spectrum.Display(WIDTH, TRACE_H, FALL_H)
-        self.auto = True                     # switch I/Q on by itself whenever the link is running
         self.auto_retry = 0.0
         self.demod = Demodulator()
         self.audio = AudioOut()
@@ -48,9 +42,9 @@ class PanadapterView(ttk.Frame):
         self.listen = tk.BooleanVar(value=False)
         self.agc = tk.BooleanVar(value=True)
         self.volume = tk.DoubleVar(value=0.0)
-        self.out_name = tk.StringVar(value="")
-        self.out_devices = []                # [(index, name)]
-        self.on = tk.BooleanVar(value=False)
+        self.out_name = listen_device        # the playback device for Listen, "" = the PC's default
+        self.peak_var = tk.BooleanVar(value=True)
+        self.on = tk.BooleanVar(value=False)    # the capture is running and the radio was asked for I/Q
         self.msg = tk.StringVar(value="")
         self.hover = tk.StringVar(value="")
         self.last_frame = 0.0
@@ -59,27 +53,21 @@ class PanadapterView(ttk.Frame):
 
         bar = ttk.Frame(self)
         bar.pack(fill="x")
-        ttk.Checkbutton(bar, text="I/Q panadapter", variable=self.on,
-                        command=self._switched).pack(side="left")
-        ttk.Label(bar, text="span", style="Muted.TLabel").pack(side="left", padx=(14, 4))
+        ttk.Label(bar, text="span", style="Muted.TLabel").pack(side="left", padx=(0, 4))
         self.view_btns = {}
         for name in spectrum.VIEWS:
             b = ttk.Button(bar, text=name, width=7, command=lambda n=name: self.set_view(n))
             b.pack(side="left", padx=2)
             self.view_btns[name] = b
-        ttk.Label(bar, textvariable=self.hover, font=(mono, 12)).pack(side="right")
-
-        ear = ttk.Frame(self)
-        ear.pack(fill="x", pady=(4, 0))
-        ttk.Checkbutton(ear, text="Listen (from I/Q)", variable=self.listen,
-                        command=self._listen_changed).pack(side="left")
-        ttk.Label(ear, text="volume", style="Muted.TLabel").pack(side="left", padx=(12, 2))
-        ttk.Scale(ear, from_=-20, to=90, variable=self.volume, length=110).pack(side="left")
-        ttk.Checkbutton(ear, text="AGC", variable=self.agc).pack(side="left", padx=8)
-        self.out_box = ttk.Combobox(ear, textvariable=self.out_name, state="readonly", width=26)
-        self.out_box.pack(side="left", padx=4)
-        self.out_box.bind("<<ComboboxSelected>>", lambda _e: self._listen_changed())
-        self.out_box.bind("<Button-1>", lambda _e: self._load_devices())
+        ttk.Checkbutton(bar, text="Peak", variable=self.peak_var,
+                        command=self._peak_changed).pack(side="left", padx=(12, 0))
+        ttk.Label(bar, textvariable=self.hover, font=(mono, 12), width=11,
+                  anchor="e").pack(side="left", padx=(8, 0))
+        ttk.Checkbutton(bar, text="AGC", variable=self.agc).pack(side="right")
+        ttk.Scale(bar, from_=-20, to=90, variable=self.volume, length=130).pack(side="right", padx=8)
+        ttk.Label(bar, text="volume", style="Muted.TLabel").pack(side="right")
+        ttk.Checkbutton(bar, text="Listen", variable=self.listen,
+                        command=self._listen_changed).pack(side="right", padx=(0, 12))
         self.canvas = tk.Canvas(self, width=WIDTH, height=LABEL_H + TRACE_H + FALL_H,
                                 bg=theme.INSET, highlightthickness=0)
         self.canvas.pack(fill="x", expand=True, pady=(4, 0))
@@ -91,6 +79,7 @@ class PanadapterView(ttk.Frame):
         self.canvas.bind("<Leave>", lambda _e: self.hover.set(""))
         ttk.Label(self, textvariable=self.msg, style="Muted.TLabel").pack(anchor="w")
         self._mark_views()
+        self.capture.spectrum.set_nfft(spectrum.VIEW_NFFT[self.display.view])
         self.after(TICK_MS, self._tick)
 
     def _resized(self, e):
@@ -105,17 +94,10 @@ class PanadapterView(ttk.Frame):
         self._blank()
 
     # ---- switching
-    def _switched(self):
-        self.auto = self.on.get()            # unticking it stops the automatic switching on
-        if self.on.get():
-            self.turn_on()
-        else:
-            self.turn_off()
-
     def _auto_start(self, now):
-        """The panadapter is on whenever the radio is connected, unless it was
-        switched off here. A failed start (no sound card) is tried again every 5 s."""
-        if (self.auto and not self.on.get() and self.link.running
+        """The panadapter runs whenever the radio is connected. A failed start
+        (no sound card) is tried again every 5 s."""
+        if (not self.on.get() and self.link.running
                 and self.link.status().freq is not None and now >= self.auto_retry):
             self.auto_retry = now + 5.0
             self.on.set(True)
@@ -135,19 +117,10 @@ class PanadapterView(ttk.Frame):
         self.last_retry = time.monotonic()
         self.msg.set("I/Q mode on")
 
-    def turn_off(self):
-        self._stop_listening()
-        self.capture.sink = None
-        self.capture.stop()
-        if self.link.running:
-            self.link.set_iq(False)
-        self.on.set(False)
-        self.msg.set("")
-        self._blank()
-
     def leave(self):
-        """The Panel tab is no longer shown: the capture stops and the link,
-        which the window stops next, puts the radio's USB audio back."""
+        """The radio is being given up (Terminal tab, window closed): the capture
+        stops and the link, which the window stops next, puts the radio's USB
+        audio back."""
         self._stop_listening()
         self.capture.sink = None
         self.capture.stop()
@@ -155,28 +128,34 @@ class PanadapterView(ttk.Frame):
         self.msg.set("")
         self._blank()
 
-    # ---- listening
-    def _load_devices(self):
-        try:
-            sd = self.audio._sd or _sd()
-            self.out_devices = output_devices(sd)
-            if not self.out_name.get():
-                idx = default_output(sd)
-                names = dict(self.out_devices)
-                if idx in names:
-                    self.out_name.set(names[idx])
-                elif self.out_devices:
-                    self.out_name.set(self.out_devices[0][1])
-        except IqError as e:
-            self.out_devices = []
-            self.msg.set(str(e))
-        self.out_box["values"] = [n for _i, n in self.out_devices]
+    # ---- devices and listening
+    def set_capture_device(self, label):
+        """Capture I/Q from the device labelled label from now on ("" = automatic)."""
+        self.capture.choice = label
+        if self.on.get():
+            self.capture.stop()
+            try:
+                self.capture.start()
+            except IqError as e:
+                self.msg.set(str(e))
+
+    def set_listen_device(self, name):
+        self.out_name = name
+        if self.listening:
+            self._listen_changed()
 
     def _selected_device(self):
-        for i, n in self.out_devices:
-            if n == self.out_name.get():
-                return i
-        return None
+        """(index, note): the chosen playback device, else the PC's default."""
+        sd = self.audio._sd or _sd()
+        devices = output_devices(sd)
+        for i, n in devices:
+            if n == self.out_name:
+                return i, ""
+        note = f"{self.out_name} is not there: listening on the default output" if self.out_name else ""
+        idx = default_output(sd)
+        if idx not in dict(devices):
+            idx = devices[0][0] if devices else None
+        return idx, note
 
     def _listen_changed(self):
         self._stop_listening(keep_tick=True)
@@ -184,18 +163,21 @@ class PanadapterView(ttk.Frame):
             return
         if not self.on.get():
             self.listen.set(False)
-            self.msg.set("tick I/Q panadapter first: the audio comes from the I/Q stream")
+            self.msg.set("the audio comes from the I/Q stream, which is not running")
             return
-        if not self.out_devices:
-            self._load_devices()
-        self.audio.device = self._selected_device()
         try:
+            self.audio.device, note = self._selected_device()
             self.audio.start()
         except IqError as e:
             self.listen.set(False)
             self.msg.set(str(e))
             return
         self.listening = True
+        if note:
+            self.msg.set(note)
+
+    def _peak_changed(self):
+        self.display.show_peak = self.peak_var.get()
 
     def _stop_listening(self, keep_tick=False):
         self.listening = False
@@ -219,7 +201,7 @@ class PanadapterView(ttk.Frame):
 
     def _tci_start(self):
         """A TCI client started its audio: it comes from the I/Q stream, so the
-        panadapter is switched on if it is off."""
+        capture is started at once if it is not running."""
         tci = self.tci
         if tci is None or tci.audio.epoch == self._epoch:
             return
@@ -252,7 +234,7 @@ class PanadapterView(ttk.Frame):
         return st.rit_hz if st.rit_on and st.rit_hz else 0
 
     def _axis_dial(self, x, st):
-        axis = self.display.axis_at(x, st.mode, st.cw_offset, self._rit(st))
+        axis = self.display.axis_at(x, st.mode, st.cw_offset)
         return spectrum.click_to_dial(st.freq, axis, st.mode, st.cw_offset)
 
     def _click(self, e):
@@ -324,13 +306,13 @@ class PanadapterView(ttk.Frame):
     def _decorate(self, st):
         c = self.canvas
         c.delete("dyn")
-        for x, label in self.display.ticks(st.freq, st.mode, st.cw_offset, self._rit(st)):
+        for x, label in self.display.ticks(st.freq, st.mode, st.cw_offset):
             c.create_line(x, LABEL_H - 4, x, LABEL_H + TRACE_H, fill=theme.LINE, tags="dyn")
             if 20 <= x <= self.width - 20:            # a label at the edge would be cut off
                 c.create_text(x, 2, text=label, anchor="n", fill=theme.MUTED,
                               font=("TkDefaultFont", 8), tags="dyn")
         rit = self._rit(st)
-        x = self.display.dial_column(st.mode, st.cw_offset, rit)
+        x = self.display.dial_column(st.mode, st.cw_offset)
         if 0 <= x <= self.width:
             c.create_line(x, LABEL_H, x, LABEL_H + TRACE_H + FALL_H, fill=theme.AMBER, tags="dyn")
         if rit:

@@ -8,7 +8,7 @@ identifies as protocol ExpertSDR3 because JTDX and WSJT-X Improved key their TCI
 behaviour to that name; `device` says what the radio is.
 
 The server listens on the local machine only. It holds no serial port: it asks a
-RadioLink, which is running only while the Panel tab is shown. While it is not
+RadioLink, which is stopped only while the Terminal tab is shown. While it is not
 running, clients see the last values and a set changes nothing."""
 import sys
 import threading
@@ -18,7 +18,7 @@ from collections import deque
 from . import ws
 from .audio_out import AudioOut
 from .bands import MAX_HZ, MIN_HZ
-from .iq import IqError, _sounddevice, find_outputs
+from .iq import IqError, _sounddevice, device_label, find_outputs
 from .tci_audio import TciAudio
 from .link import MODES, WPM_MAX, WPM_MIN
 
@@ -38,13 +38,22 @@ AUDIO_COMMANDS = ("audio_start", "audio_stop", "audio_samplerate", "audio_stream
                   "audio_stream_channels", "audio_stream_samples", "tx_stream_audio_buffering")
 
 
-def qmx_tx_player():
+def qmx_tx_player(choice=""):
     """Plays transmit audio to the radio's USB sound input, on the first of the
     QMX's playback devices that opens. The player is started; out.label names the
-    device and out.failures lists the ones that did not open."""
+    device and out.failures lists the ones that did not open. The device labelled
+    choice is tried first."""
     sd = _sounddevice()
     failures = []
-    for idx in find_outputs(sd):
+    order = find_outputs(sd)
+    if choice:
+        def label_of(i):
+            try:
+                return device_label(sd, i)
+            except Exception:
+                return ""
+        order = sorted(order, key=lambda i: label_of(i) != choice)      # stable: the rest keep their order
+    for idx in order:
         try:
             d = sd.query_devices()[idx]
             label = f"{d['name']} ({sd.query_hostapis()[d['hostapi']]['name']})"
@@ -294,7 +303,7 @@ class TciCore:
             self._echo("tx", mine, everyone, False)
             return
         if want and not self.tx_allowed():
-            self.log("transmit refused: tick Allow transmit on the Panel tab")
+            self.log("transmit refused: tick Allow transmit on the Radio tab")
         elif self._running():
             holder = self.tx_client
             if not want and holder is not None and holder is not client and self.view()["tx"]:
@@ -373,7 +382,7 @@ class TciServer:
         host, port = self.address[:2]
         base = f"TCI on {host}:{port}, {n} client{'s' if n != 1 else ''}"
         if n and not self.link.running:
-            base += " (paused: the Panel tab is not showing)"
+            base += " (paused: the Terminal tab is using the radio)"
         listening = self.audio.clients_listening()
         if listening:
             base += f", audio to {listening}"

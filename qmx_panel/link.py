@@ -22,7 +22,7 @@ MODES = {1: "LSB", 2: "USB", 3: "CW", 5: "AM", 6: "DIGI", 7: "CWR"}
 WPM_MIN, WPM_MAX = 5, 60          # the panel offers these; the radio's own limits are not documented
 KEYER_MODES = ("IAMBIC A", "IAMBIC B", "Ultimatic", "Straight")
 # The MM commands set only the CW passband, CW center and Keyer mode; MU applies them.
-ALLOWED = re.compile(r"(FA\d{11}|MD[123567]|KS\d{3}|BU|BD|TX|RX|MU|Q9 [01]"
+ALLOWED = re.compile(r"(FA\d{11}|MD[123567]|KS\d{3}|BU|BD|TX|RX|MU|Q9 [01]|PS0"
                      r"|RT[01]|RC|RR[45678]|R[UD]\d{3,4}"                      # RIT: on/off, clear, step, offset
                      r"|MMCW\|CW passband=(?:50|100|150|200|250|300|400|500)"
                      r"|MMCW\|CW center=\d{3}"
@@ -97,6 +97,8 @@ class RadioLink:
         self._cycle = 0
         self._stop = threading.Event()
         self._thread = None
+        self._power_off = False
+        self.powered_off = False
 
     # ---- for the window
     @property
@@ -111,6 +113,7 @@ class RadioLink:
         if self.running:
             return
         self._stop.clear()
+        self._power_off = False
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
@@ -122,6 +125,16 @@ class RadioLink:
         self._thread = None
         with self._lock:
             self._status = Status(message="stopped")
+
+    def power_off(self):
+        """Unkey, put the radio's USB audio back, switch the radio off (PS0) and
+        stop. Returns False if the radio still answers, or was not connected."""
+        if not (self.running and self.status().connected):
+            return False
+        self.powered_off = False
+        self._power_off = True
+        self.stop()
+        return self.powered_off
 
     def send(self, cmd):
         if not ALLOWED.fullmatch(cmd):
@@ -299,6 +312,7 @@ class RadioLink:
         return cat
 
     def _close(self, cat, unkey):
+        sent_off = False
         try:
             if unkey and self.status().tx:
                 self._sent(cat, "RX;")
@@ -307,8 +321,15 @@ class RadioLink:
                 self._sent(cat, f"Q9 {int(self._iq_restore)};")
                 self._iq_restore = None
                 time.sleep(0.15)
+            if unkey and self._power_off:
+                self._power_off = False
+                self._sent(cat, "PS0;")
+                sent_off = True
+                time.sleep(1.0)
+                self.powered_off = not cat.alive()
         except (serial.SerialException, OSError):
-            pass
+            if sent_off:                    # a radio that switches off takes its serial port with it
+                self.powered_off = True
         try:
             cat.close()
         except (serial.SerialException, OSError):

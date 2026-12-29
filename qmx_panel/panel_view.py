@@ -1,8 +1,8 @@
-"""The Panel tab: frequency, band, mode, transmit state and meters, driven by a
-RadioLink."""
+"""The Radio tab: the radio's front panel. Frequency, band, mode, power, transmit
+state, panadapter and meters, driven by a RadioLink."""
 import time
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from . import filters, theme
 from .filter_map import FilterMap
@@ -18,22 +18,18 @@ MODE_CODES = {name: code for code, name in MODES.items()}
 
 def _step_text(hz):
     return f"{hz // 1000} kHz" if hz >= 1000 else f"{hz} Hz"
-
-STEPS = (10, 100, 500, 1000)                 # Hz per tuning click until the radio's own list is known
 SM_FULL = 80                                 # dB: the right end of the S-meter bar
 POLL_MS = 150
 NOTE_SECONDS = 6
 
 
 class PanelView(ttk.Frame):
-    def __init__(self, master, link, **kw):
+    def __init__(self, master, link, power_off=None, listen_device="", **kw):
         super().__init__(master, **kw)
         self.link = link
-        self.step = tk.IntVar(value=100)
+        self.power_off = power_off           # called by the Pwr button, after the question
         self.allow_tx = tk.BooleanVar(value=False)
         self.tx_ok = False                   # allow_tx as a plain value, for other threads
-        self.auto_level = tk.BooleanVar(value=True)
-        self.tx_auto_level = True            # auto_level as a plain value, for other threads
         self.filter_check = None             # (clicked pair, deadline) until the radio shows it
         self.tci = None                      # a TciServer, set by the window
         self.goto_var = tk.StringVar()
@@ -46,10 +42,8 @@ class PanelView(ttk.Frame):
 
         top = ttk.Frame(self)
         top.pack(fill="x", padx=12, pady=(12, 4))
-        self.freq_disp = FreqDisplay(top, self.digit_tune, font=(mono, 54, "bold"))
-        self.freq_disp.pack(side="left")
         side = ttk.Frame(top)
-        side.pack(side="left", padx=14, anchor="n")
+        side.pack(side="left", anchor="n")
         self.band_var = tk.StringVar()
         self.band_box = ttk.Combobox(side, textvariable=self.band_var, values=BAND_NAMES,
                                      state="readonly", width=7, font=(mono, 16, "bold"))
@@ -58,43 +52,34 @@ class PanelView(ttk.Frame):
         self.mode_var = tk.StringVar()
         self.mode_box = ttk.Combobox(side, textvariable=self.mode_var, values=tuple(MODES.values()),
                                      state="readonly", width=7, font=(mono, 16, "bold"))
-        self.mode_box.pack(anchor="w", pady=(4, 0))
+        self.mode_box.pack(anchor="w", pady=(6, 0))
         self.mode_box.bind("<<ComboboxSelected>>", self._mode_chosen)
-        self.state_lbl = tk.Label(side, text="", font=(mono, 18, "bold"), width=6,
-                                  bg=theme.GROUND, fg=theme.MUTED)
-        self.state_lbl.pack(anchor="w", pady=(6, 0))
+        self.freq_disp = FreqDisplay(top, self.digit_tune, font=(mono, 54, "bold"))
+        self.freq_disp.pack(side="left", padx=14, anchor="n")
 
-        tune = ttk.Frame(self)
-        tune.pack(fill="x", padx=12, pady=4)
-        ttk.Label(tune, text="Tune").pack(side="left")
-        ttk.Button(tune, text="-", width=3, command=lambda: self.nudge(-1)).pack(side="left", padx=(8, 2))
-        ttk.Button(tune, text="+", width=3, command=lambda: self.nudge(1)).pack(side="left", padx=2)
-        ttk.Label(tune, text="step", style="Muted.TLabel").pack(side="left", padx=(12, 4))
-        self.step_box = ttk.Frame(tune)
-        self.step_box.pack(side="left")
-        self.step_btns = {}
-        self.set_steps(STEPS)
-        ttk.Label(tune, text="Go to", style="Muted.TLabel").pack(side="left", padx=(18, 4))
-        e = ttk.Entry(tune, textvariable=self.goto_var, width=12)
-        e.pack(side="left")
-        e.bind("<Return>", lambda _e: self.go_to())
-        ttk.Button(tune, text="Set", command=self.go_to).pack(side="left", padx=4)
-        ttk.Label(tune, text="kHz or MHz", style="Muted.TLabel").pack(side="left")
+        power = ttk.Frame(top)
+        power.pack(side="right", anchor="n")
+        self.pwr_btn = tk.Button(power, text="\u25cf Pwr", font=(mono, 14, "bold"), width=6,
+                                 bg=theme.TILE, fg=theme.DIM, activebackground=theme.TILE_HI,
+                                 relief="flat", borderwidth=0, highlightthickness=0, command=self.ask_power_off)
+        self.pwr_btn.pack()
+        self.state_lbl = tk.Label(power, text="", font=(mono, 18, "bold"), width=6,
+                                  bg=theme.GROUND, fg=theme.MUTED)
+        self.state_lbl.pack(pady=(6, 0))
 
         rit = ttk.Frame(self)
         rit.pack(fill="x", padx=12, pady=(2, 4))
-        ttk.Label(rit, text="RX").pack(side="left")
-        self.rx_disp = FreqDisplay(rit, self.rit_digit_tune, font=(mono, 22, "bold"), padx=8, pady=1)
-        self.rx_disp.pack(side="left", padx=(6, 18))
-        ttk.Label(rit, text="TX").pack(side="left")
-        self.tx_disp = FreqDisplay(rit, self.digit_tune, font=(mono, 22, "bold"), padx=8, pady=1)
-        self.tx_disp.pack(side="left", padx=(6, 18))
         self.rit_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(rit, text="RIT", variable=self.rit_var, command=self._rit_toggled).pack(side="left")
-        ttk.Button(rit, text="Clear", width=6, command=self.link.clear_rit).pack(side="left", padx=(6, 2))
-        ttk.Label(rit, text="RIT", style="Muted.TLabel").pack(side="left", padx=(14, 2))
-        ttk.Button(rit, text="-", width=3, command=lambda: self.rit_step(-1)).pack(side="left", padx=(4, 2))
+        self.rit_lbl = tk.Label(rit, text="-", font=(mono, 18, "bold"), width=9, anchor="e",
+                                bg=theme.INSET, fg=theme.DIM, padx=8)
+        self.rit_lbl.pack(side="left", padx=(8, 6))
+        for wheel, direction in (("<Button-4>", 1), ("<Button-5>", -1)):
+            self.rit_lbl.bind(wheel, lambda _e, d=direction: self.rit_step(d))
+        self.rit_lbl.bind("<MouseWheel>", lambda e: self.rit_step(1 if e.delta > 0 else -1))
+        ttk.Button(rit, text="-", width=3, command=lambda: self.rit_step(-1)).pack(side="left", padx=2)
         ttk.Button(rit, text="+", width=3, command=lambda: self.rit_step(1)).pack(side="left", padx=2)
+        ttk.Button(rit, text="Clear", width=6, command=self.link.clear_rit).pack(side="left", padx=(6, 2))
         ttk.Label(rit, text="step", style="Muted.TLabel").pack(side="left", padx=(8, 2))
         self.rit_step_var = tk.StringVar(value="100 Hz")
         self.rit_step_box = ttk.Combobox(rit, textvariable=self.rit_step_var, state="readonly", width=7,
@@ -102,6 +87,15 @@ class PanelView(ttk.Frame):
         self.rit_step_box.pack(side="left")
         self.rit_step_box.bind("<<ComboboxSelected>>", self._rit_step_chosen)
         self.rit_target = None                   # (offset, deadline): a RIT request the radio has not shown yet
+
+        tune = ttk.Frame(self)
+        tune.pack(fill="x", padx=12, pady=4)
+        ttk.Label(tune, text="Go to", style="Muted.TLabel").pack(side="left", padx=(0, 4))
+        e = ttk.Entry(tune, textvariable=self.goto_var, width=12)
+        e.pack(side="left")
+        e.bind("<Return>", lambda _e: self.go_to())
+        ttk.Button(tune, text="Set", command=self.go_to).pack(side="left", padx=4)
+        ttk.Label(tune, text="kHz or MHz", style="Muted.TLabel").pack(side="left")
 
         row = ttk.Frame(self)
         row.pack(fill="x", padx=12, pady=6)
@@ -127,7 +121,8 @@ class PanelView(ttk.Frame):
         self.filter_map = None                   # made when the pop-up is open
         self.filter_win = None
 
-        self.panadapter = PanadapterView(self, link, self._tune, tune_rx=self._rx_to)
+        self.panadapter = PanadapterView(self, link, self._tune, tune_rx=self._rx_to,
+                                         listen_device=listen_device)
         self.panadapter.pack(fill="x", padx=12, pady=4)
 
         self.decode_box = ttk.Frame(self)           # the radio's CW decoder, in CW and CWR
@@ -161,15 +156,10 @@ class PanelView(ttk.Frame):
         self.ptt_btn.state(["disabled"])
         ttk.Label(ptt, text="Keys the transmitter. Use a dummy load for tests.",
                   style="Muted.TLabel").pack(side="left")
-        ttk.Checkbutton(ptt, text="Auto TX audio level", variable=self.auto_level,
-                        command=self._level_changed).pack(side="left", padx=(18, 4))
-        ttk.Label(ptt, text="(TCI transmit audio to full scale, as the QMX+ needs)",
-                  style="Muted.TLabel").pack(side="left")
 
         ttk.Label(self, textvariable=self.msg_var, style="Muted.TLabel").pack(anchor="w", padx=12, pady=(8, 0))
         self.tci_var = tk.StringVar()
         ttk.Label(self, textvariable=self.tci_var, style="Muted.TLabel").pack(anchor="w", padx=12, pady=(2, 8))
-        self._mark_step()
         self.after(POLL_MS, self.refresh)
 
     # ---- actions
@@ -177,45 +167,13 @@ class PanelView(ttk.Frame):
         self.msg_var.set(text)
         self.note_until = time.monotonic() + NOTE_SECONDS
 
-    def set_steps(self, rates):
-        """Offer these tuning steps (Hz): the radio's enabled VFO tune rates."""
-        rates = tuple(rates) or STEPS
-        if tuple(self.step_btns) == rates:
+    def ask_power_off(self):
+        if self.power_off is None or not self.link.status().connected:
+            self.note("the radio is not connected: there is nothing to turn off")
             return
-        for b in self.step_btns.values():
-            b.destroy()
-        self.step_btns = {}
-        for st in rates:
-            text = (f"{st // 1_000_000} MHz" if st >= 1_000_000 else
-                    f"{st // 1000} kHz" if st >= 1000 else f"{st} Hz")
-            b = ttk.Button(self.step_box, text=text, command=lambda s=st: self.set_step(s))
-            b.pack(side="left", padx=2)
-            self.step_btns[st] = b
-        if self.step.get() not in self.step_btns:
-            self.step.set(100 if 100 in self.step_btns else rates[0])
-        self._mark_step()
-
-    def set_step(self, hz):
-        self.step.set(hz)
-        self._mark_step()
-
-    @staticmethod
-    def _mark(button, on):
-        """Show a button as the chosen one by its style. (The 'pressed' state is
-        the button's own click state: setting it from a timer cancels clicks.)"""
-        want = "On.TButton" if on else "TButton"
-        if str(button.cget("style")) != want:
-            button.configure(style=want)
-
-    def _mark_step(self):
-        for st, b in self.step_btns.items():
-            self._mark(b, st == self.step.get())
-
-    def nudge(self, direction):
-        base = self.target if self.target is not None else self.freq
-        if base is None:
-            return
-        self._tune(base + direction * self.step.get())
+        if messagebox.askyesno("Pwr", "Turn the radio off and close the panel?",
+                               parent=self.winfo_toplevel()):
+            self.power_off()
 
     def _tune(self, hz):
         try:
@@ -233,7 +191,7 @@ class PanelView(ttk.Frame):
             return
         self._tune(stepped(base, place, direction))
 
-    # ---- RIT: the RX display tunes the offset, the TX display tunes the VFO
+    # ---- RIT
     def _rit_now(self):
         """(offset, on) as the panel shows them: a request not yet confirmed counts."""
         st = self.link.status()
@@ -249,14 +207,6 @@ class PanelView(ttk.Frame):
             self.note(str(e))
             return
         self.rit_target = (hz, time.monotonic() + 1.5)
-
-    def rit_digit_tune(self, place, direction):
-        base = self.target if self.target is not None else self.freq
-        if base is None or self.link.status().rit_hz is None:
-            return
-        offset, _on = self._rit_now()
-        rx = stepped(base + offset, place, direction)
-        self._rx_to(rx)
 
     def _rx_to(self, rx_hz):
         """Listen at this frequency: the RIT offset from the VFO (the VFO stays where it is)."""
@@ -415,9 +365,6 @@ class PanelView(ttk.Frame):
         if not on and self.link.status().tx:
             self.link.set_tx(False)
 
-    def _level_changed(self):
-        self.tx_auto_level = self.auto_level.get()
-
     def toggle_tx(self):
         if not self.allow_tx.get():
             return
@@ -432,10 +379,8 @@ class PanelView(ttk.Frame):
 
     def _show_rit(self, st):
         offset, on = self._rit_now()
-        base = st.freq if self.target is None else self.target
-        self.tx_disp.set(base)
-        self.rx_disp.set(None if base is None else base + (offset if on else 0))
-        self.rx_disp.set_dim(not on)
+        self.rit_lbl.config(text="-" if st.rit_hz is None else f"{offset:+d} Hz",
+                            fg=theme.RIT_GREEN if on else theme.DIM)
         if self.rit_var.get() != on:
             self.rit_var.set(on)
         if st.rit_step is not None and _step_text(st.rit_step) != self.rit_step_var.get():
@@ -477,6 +422,7 @@ class PanelView(ttk.Frame):
             self._show_decoded(st.decoded)
         elif self.decode_box.winfo_manager():
             self.decode_box.pack_forget()
+        self.pwr_btn.config(fg=theme.RIT_GREEN if st.connected else theme.DIM)
         self.state_lbl.config(text="TX" if st.tx else "RX" if st.tx is not None else "",
                               fg=theme.TX_RED if st.tx else theme.RIT_GREEN)
         self.ptt_btn.config(text="Unkey" if st.tx else "TX")

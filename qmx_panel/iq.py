@@ -16,9 +16,15 @@ class IqError(Exception):
     pass
 
 
-def find_input(sd):
-    """The index of the QMX's recording device. WASAPI comes first: it takes
-    48 kHz without resampling."""
+def device_label(sd, index):
+    """"name (host API)": how a device is shown and saved."""
+    d = sd.query_devices()[index]
+    return f"{d['name']} ({sd.query_hostapis()[d['hostapi']]['name']})"
+
+
+def inputs(sd):
+    """[(index, label)] of the QMX's recording devices, the preferred first.
+    WASAPI comes first: it takes 48 kHz without resampling."""
     apis = sd.query_hostapis()
     found = []
     for i, d in enumerate(sd.query_devices()):
@@ -27,7 +33,13 @@ def find_input(sd):
             found.append((not wasapi, i))
     if not found:
         raise IqError("no QMX recording device found (a 2 channel, 48000 Hz input)")
-    return min(found)[1]
+    return [(i, device_label(sd, i)) for _, i in sorted(found)]
+
+
+def find_input(sd, choice=""):
+    """The index of the recording device labelled choice, or else the preferred one."""
+    found = inputs(sd)
+    return next((i for i, label in found if label == choice), found[0][0])
 
 
 _API_ORDER = ("WASAPI", "DirectSound", "MME", "WDM-KS")      # WDM-KS last: it often cannot be opened
@@ -65,10 +77,11 @@ class IqCapture:
     """Feeds a Spectrum from the QMX's sound card. sd is the sounddevice module
     (or a stand-in with the same InputStream, query_devices and query_hostapis)."""
 
-    def __init__(self, spectrum=None, sd=None, device=None):
+    def __init__(self, spectrum=None, sd=None, device=None, choice=""):
         self.spectrum = spectrum or Spectrum()
         self._sd = sd
         self._device = device
+        self.choice = choice                 # a device label from the settings, "" = automatic
         self._stream = None
         self._queue = queue.Queue(QUEUE_BLOCKS)
         self._thread = None
@@ -88,7 +101,7 @@ class IqCapture:
         self.error = ""
         sd = self._sd or _sounddevice()
         try:
-            device = self._device if self._device is not None else find_input(sd)
+            device = self._device if self._device is not None else find_input(sd, self.choice)
             self._stream = sd.InputStream(samplerate=RATE, channels=2, dtype="float32",
                                           blocksize=BLOCK, device=device, callback=self._callback)
             self._stream.start()
