@@ -23,8 +23,8 @@ checked: the transmit frequency in split. JTDX is untried.
   dim, with RX and TX beside them. **VFO A**, **VFO B** and **Split** choose the
   radio's VFO mode (in split you receive on A and transmit on B), **A to B** and
   **B to A** copy a frequency, and **Swap** exchanges them. Either display can be
-  tuned by its digits. Band, "Go to" and clicks on the panadapter tune the receive
-  VFO. RIT is greyed in split, where the radio ignores it. In split the panadapter
+  tuned by its digits, and a double-click on one opens its window (below). Band and
+  clicks on the panadapter tune the receive VFO. RIT is greyed in split, where the radio ignores it. In split the panadapter
   is centered on VFO A with a green line, and an amber TX line marks VFO B when it
   is within the span.
 - Band and mode are drop-down lists left of the frequency. The **Pwr** button at
@@ -37,8 +37,13 @@ checked: the transmit frequency in split. JTDX is untried.
 - Tune a digit of the frequency display on its own: point at a digit and turn the
   mouse wheel (the digit under the pointer changes by 1, 10, 100 ... Hz and the rest
   carry), or click a digit and use the Up and Down keys (Left and Right pick another
-  digit). Every place down to 1 Hz can be tuned. "Go to" takes kHz or MHz, and a
-  click on the panadapter tunes to a signal.
+  digit). Every place down to 1 Hz can be tuned, and a click on the panadapter
+  tunes to a signal.
+- **Double-click VFO A or B** for that VFO's window. **Go to** takes kHz or MHz:
+  type it and press Enter. Below are the radio's 16 frequency presets:
+  double-click one to load it into that VFO, or select one and **Save VFO A** (or
+  **B**) **here**, which asks first. Loading or going to a frequency closes the
+  window, and so does Escape, which also stops CW.
 - RIT: the box switches it on and off and the display shows the offset in Hz.
   - and + (or the mouse wheel over the offset) move it by the RIT step (1 Hz,
   10 Hz, 100 Hz, 500 Hz or 1 kHz, the radio's `RR` setting); "Clear" sets it to
@@ -110,10 +115,8 @@ checked: the transmit frequency in split. JTDX is untried.
   12 CW messages. Choose one to put it in the text box, then Send. "Save to radio..."
   stores the text box (at most 50 characters) as one of the 12; it asks before
   replacing a message.
-- **The radio's frequency presets:** the "Preset" list holds the QMX's 16. **Load**
-  tunes the receive VFO to the chosen one; **Save VFO here** stores that VFO's
-  frequency in it, after asking. The panel changes a message or preset only on these
-  Save buttons, and reads it back to check.
+- The panel changes one of the radio's messages or presets only on a Save button,
+  and reads it back to check.
 
 ## Extensions tab
 
