@@ -1,5 +1,5 @@
 """The settings the panel keeps on the PC, because the radio cannot hold them:
-sound devices, the QMX volume level, the TCI server and the CW macros. One JSON file."""
+sound devices, the QMX volume level, the TCI server, the CW macros and SPOT. One JSON file."""
 import copy
 import json
 import os
@@ -20,6 +20,7 @@ DEFAULTS = {
     "tci_bind": "127.0.0.1",
     "tci_port": 50001,
     "auto_level": True,
+    "spot": False,                  # click-to-tune finds the CW signal's exact frequency
     "macros": DEFAULT_MACROS,       # MACRO_COUNT [label, text] pairs
     "fields": DEFAULT_FIELDS,       # up to MAX_FIELDS [name, value] pairs
 }

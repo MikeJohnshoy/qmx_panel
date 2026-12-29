@@ -1,6 +1,7 @@
 """The panadapter on the Radio tab: spectrum over waterfall from the radio's I/Q
 stream. Clicking a signal tunes the radio so the signal lands where the radio
-expects it (on the dial; in CW at the CW offset). The drawing is in spectrum.py;
+expects it (on the dial; in CW at the CW offset). With SPOT ticked, a click in CW
+goes to the exact frequency of the signal there (spot.py). The drawing is in spectrum.py;
 this file is the Tk widget and the switching of the radio's I/Q mode."""
 import time
 import tkinter as tk
@@ -8,7 +9,7 @@ from tkinter import ttk
 
 import numpy as np
 
-from . import spectrum, theme
+from . import spectrum, spot, theme
 from .audio_out import AudioOut, default_output, output_devices
 from .bands import format_frequency
 from .demod import Demodulator
@@ -22,10 +23,14 @@ TRACE_H = 110
 FALL_H = 150
 STALE_S = 1.0                            # no frames for this long: say so
 RETRY_S = 2.5                            # wait this long before asking the radio or the capture again
+SPOT_HALF_HZ = (100, 250)                # SPOT searches at least and at most this far either side
+SPOT_WAIT_S = 3.0                        # give up waiting for enough audio after this
+SPOT_NOTE_S = 5.0
 
 
 class PanadapterView(ttk.Frame):
-    def __init__(self, master, link, tune, capture=None, tune_rx=None, listen_device="", **kw):
+    def __init__(self, master, link, tune, capture=None, tune_rx=None, listen_device="", spot_on=False,
+                 spot_changed=None, **kw):
         super().__init__(master, **kw)
         self.link = link
         self.tune = tune                 # called with a dial frequency in Hz
@@ -44,6 +49,12 @@ class PanadapterView(ttk.Frame):
         self.volume = tk.DoubleVar(value=0.0)
         self.out_name = listen_device        # the playback device for Listen, "" = the PC's default
         self.peak_var = tk.BooleanVar(value=True)
+        self.spot_var = tk.BooleanVar(value=spot_on)
+        self.spot_changed = spot_changed     # called with the new value, to remember it
+        self.spot_buffer = spot.SpotBuffer()
+        self.spot_at = None                  # (dial, RIT, sending) the buffered audio belongs to
+        self.spot_wait = None                # the pending after() while SPOT waits for audio
+        self.spot_note, self.spot_note_until = "", 0.0
         self.on = tk.BooleanVar(value=False)    # the capture is running and the radio was asked for I/Q
         self.msg = tk.StringVar(value="")
         self.hover = tk.StringVar(value="")
@@ -61,6 +72,8 @@ class PanadapterView(ttk.Frame):
             self.view_btns[name] = b
         ttk.Checkbutton(bar, text="Peak", variable=self.peak_var,
                         command=self._peak_changed).pack(side="left", padx=(12, 0))
+        ttk.Checkbutton(bar, text="SPOT", variable=self.spot_var,
+                        command=self._spot_changed).pack(side="left", padx=(12, 0))
         ttk.Label(bar, textvariable=self.hover, font=(mono, 12), width=11,
                   anchor="e").pack(side="left", padx=(8, 0))
         ttk.Checkbutton(bar, text="AGC", variable=self.agc).pack(side="right")
@@ -115,6 +128,7 @@ class PanadapterView(ttk.Frame):
             self.on.set(False)
             self.msg.set(str(e))
             return
+        self.spot_buffer.clear()
         self.capture.sink = self._sink
         self.link.set_iq(True)
         self.display.clear()
@@ -184,6 +198,11 @@ class PanadapterView(ttk.Frame):
     def _peak_changed(self):
         self.display.show_peak = self.peak_var.get()
 
+    def _spot_changed(self):
+        self._spot_cancel()
+        if self.spot_changed:
+            self.spot_changed(self.spot_var.get())
+
     def _stop_listening(self, keep_tick=False):
         self.listening = False
         self.audio.stop()
@@ -193,6 +212,7 @@ class PanadapterView(ttk.Frame):
     def _sink(self, block):
         """Runs on the capture thread: the demodulated audio goes to TCI clients
         as it is, and to the speakers at the volume set."""
+        self.spot_buffer.add(block)
         audio = self.demod.process(block)
         tci = self.tci
         if tci is not None:
@@ -246,11 +266,51 @@ class PanadapterView(ttk.Frame):
         st = self.link.status()
         if not self.on.get() or st.freq is None or e.y < LABEL_H:
             return
-        hz = self._axis_dial(e.x, st)    # the frequency of the signal clicked
+        self._spot_cancel()              # a new click replaces one still waiting
+        if self.spot_var.get() and st.mode in (spectrum.MODE_CW, spectrum.MODE_CWR):
+            axis = self.display.axis_at(e.x, st.mode, st.cw_offset)
+            lo, hi = spectrum.view_range(self.display.view)
+            half = min(max(8 * (hi - lo) / self.width, SPOT_HALF_HZ[0]), SPOT_HALF_HZ[1])
+            self._spot(axis, half, (st.freq, self._rit(st)), time.monotonic() + SPOT_WAIT_S)
+        else:
+            self._go(self._axis_dial(e.x, st), st)
+
+    def _go(self, hz, st):
+        """Tune so that the signal at hz is heard."""
         if st.rit_on and st.vfo != "S" and self.tune_rx is not None:
             self.tune_rx(hz)             # RIT on: listen to the signal, the transmit frequency stays
         else:
             self.tune(hz)
+
+    def _spot_cancel(self):
+        if self.spot_wait is not None:
+            self.after_cancel(self.spot_wait)
+            self.spot_wait = None
+
+    def _say(self, note):
+        self.spot_note, self.spot_note_until = note, time.monotonic() + SPOT_NOTE_S
+        self.msg.set(note)
+
+    def _spot(self, axis, half, at, give_up):
+        """Find the signal near axis (Hz from the dial on the display) and tune to it.
+        at is the (dial, RIT) of the click: a retune meanwhile cancels."""
+        self.spot_wait = None
+        st = self.link.status()
+        if not self.on.get() or st.freq is None or (st.freq, self._rit(st)) != at:
+            return
+        iq = self.spot_buffer.samples()
+        if iq is None and time.monotonic() < give_up:
+            self._say("SPOT: listening...")
+            self.spot_wait = self.after(100, self._spot, axis, half, at, give_up)
+            return
+        rit = at[1]                      # the capture is centered on the receive frequency
+        tone = None if iq is None else spot.find_tone(iq, axis - rit, half)
+        step = 10 if tone is None else 1
+        hz = spectrum.click_to_dial(st.freq, axis if tone is None else tone + rit,
+                                    st.mode, st.cw_offset, step)
+        self._say("SPOT: no clear signal there, tuned to the click" if tone is None
+                  else f"SPOT: {format_frequency(hz)}")
+        self._go(hz, st)
 
     def _motion(self, e):
         st = self.link.status()
@@ -281,6 +341,10 @@ class PanadapterView(ttk.Frame):
             return
         frames = self.capture.spectrum.take()
         now = time.monotonic()
+        at = (st.freq, self._rit(st), bool(st.tx))
+        if at != self.spot_at or st.tx:  # the buffered audio is from somewhere else
+            self.spot_at = at
+            self.spot_buffer.clear()
         if self.listening or self._tci_wants_audio():
             self._configure_demod(st)
         if not st.iq:
@@ -293,7 +357,8 @@ class PanadapterView(ttk.Frame):
             self.last_frame = now
             peak = self.capture.peak
             self.msg.set(f"I/Q on   level {20 * np.log10(peak + 1e-9):.0f} dBFS"
-                         + ("   TOO STRONG: lower the RF gain" if peak > 0.95 else ""))
+                         + ("   TOO STRONG: lower the RF gain" if peak > 0.95 else "")
+                         + (f"   {self.spot_note}" if now < self.spot_note_until else ""))
         elif now - self.last_frame > STALE_S:
             self.msg.set("no I/Q data from the radio's sound card")
             if now - self.last_frame > 2 * STALE_S and now - self.last_retry > RETRY_S:

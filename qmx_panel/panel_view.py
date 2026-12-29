@@ -161,7 +161,9 @@ class PanelView(ttk.Frame):
         self.filter_win = None
 
         self.panadapter = PanadapterView(self, link, self._tune, tune_rx=self._rx_to,
-                                         listen_device=listen_device)
+                                         listen_device=listen_device,
+                                         spot_on=self.settings["spot"],
+                                         spot_changed=lambda on: self.settings.set("spot", on))
         self.panadapter.pack(fill="x", padx=12, pady=4)
 
         self.send_box = ttk.Frame(self)             # CW text and macros, in CW and CWR
