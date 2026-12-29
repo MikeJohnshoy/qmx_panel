@@ -96,8 +96,10 @@ radio only: VFO A and B and split. JTDX and Log4OM are untried.
 - **CW send and macros** (CW and CWR): type a text and press Send or Enter, or
   press one of the ten macro buttons. The panel sends it with `KY`, at the keyer
   speed, so it transmits: it needs "Allow transmit". A text is at most 80
-  characters: letters, digits, space and `. , ? / = + -`. **Stop** sends `RX;`;
-  the paddle also interrupts the radio. Not yet tried on the radio.
+  characters: letters, digits, space and `. , ? / = + -`. The panel hands the radio
+  a character or two at a time, about a second ahead, because CAT has no command
+  that empties the radio's CW buffer. **Stop** or Escape drops the rest, and the
+  radio finishes the second or two it has. Tapping the paddle also stops it.
 - **The radio's messages** (CW and CWR): the list beside "CW send" holds the QMX's
   12 CW messages. Choose one to put it in the text box, then Send. "Save to radio..."
   stores the text box (at most 50 characters) as one of the 12; it asks before
