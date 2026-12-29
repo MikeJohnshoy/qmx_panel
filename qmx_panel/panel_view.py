@@ -7,9 +7,10 @@ from tkinter import messagebox, ttk
 from . import filters, macros, theme
 from .filter_map import FilterMap
 from .freq_display import FreqDisplay
+from .vfo_window import VfoWindow
 from .panadapter import PanadapterView
 from .settings import Settings
-from .bands import BANDS, band_ft8, band_of, format_frequency, parse_frequency, stepped
+from .bands import BANDS, band_ft8, band_of, format_frequency, stepped
 from .link import KEYER_MODES, MESSAGE_MAX, MODES, RIT_MAX, RIT_STEPS
 
 CW_MODES = (3, 7)                            # CW and CWR
@@ -35,7 +36,7 @@ class PanelView(ttk.Frame):
         self.tx_ok = False                   # allow_tx as a plain value, for other threads
         self.filter_check = None             # (clicked pair, deadline) until the radio shows it
         self.tci = None                      # a TciServer, set by the window
-        self.goto_var = tk.StringVar()
+        self.vfo_window = None               # the VfoWindow, while it is open
         self.msg_var = tk.StringVar()
         self.note_until = 0.0
         self.last_in_band = {}               # band name -> last frequency used there
@@ -68,9 +69,12 @@ class PanelView(ttk.Frame):
             self.vfo_name[name].pack(anchor="e")
             self.vfo_use[name] = ttk.Label(head, text="", style="Muted.TLabel", font=(mono, 11))
             self.vfo_use[name].pack(anchor="e")
-            disp = FreqDisplay(middle, lambda place, d, v=name: self.digit_tune(v, place, d), font=(mono, 48, "bold"))
+            disp = FreqDisplay(middle, lambda place, d, v=name: self.digit_tune(v, place, d), font=(mono, 48, "bold"),
+                               on_open=lambda v=name: self.open_vfo(v))
             disp.grid(row=r, column=1, sticky="w", pady=(0 if r == 0 else 3, 0))
             self.vfo_disp[name] = disp
+            for w in (self.vfo_name[name], self.vfo_use[name]):
+                w.bind("<Double-Button-1>", lambda _e, v=name: self.open_vfo(v))
 
         keys = ttk.Frame(middle)
         keys.grid(row=0, column=2, sticky="w", padx=(12, 0))
@@ -119,20 +123,6 @@ class PanelView(ttk.Frame):
                                   bg=theme.GROUND, fg=theme.MUTED)
         self.state_lbl.pack(pady=(6, 0))
 
-        tune = ttk.Frame(self)
-        tune.pack(fill="x", padx=12, pady=4)
-        ttk.Label(tune, text="Go to", style="Muted.TLabel").pack(side="left", padx=(0, 4))
-        e = ttk.Entry(tune, textvariable=self.goto_var, width=12)
-        e.pack(side="left")
-        e.bind("<Return>", lambda _e: self.go_to())
-        ttk.Button(tune, text="Set", command=self.go_to).pack(side="left", padx=4)
-        ttk.Label(tune, text="kHz or MHz", style="Muted.TLabel").pack(side="left")
-        ttk.Label(tune, text="Preset", style="Muted.TLabel").pack(side="left", padx=(28, 4))
-        self.preset_box = ttk.Combobox(tune, state="readonly", width=18, height=16,
-                                       font=(mono, 11), postcommand=self.link.read_memories)
-        self.preset_box.pack(side="left")
-        ttk.Button(tune, text="Load", width=6, command=self.load_preset).pack(side="left", padx=4)
-        ttk.Button(tune, text="Save VFO here", command=self.save_preset).pack(side="left")
         self.event_seen = 0                  # the last event from the link that was shown
         self.winfo_toplevel().bind("<Escape>", self._escape, add="+")
 
@@ -273,14 +263,20 @@ class PanelView(ttk.Frame):
         self.link.set_vfo(vfo)
         self.vfo_target = (vfo, time.monotonic() + 1.5)
 
+    def open_vfo(self, vfo):
+        """Go to and the presets, for this VFO."""
+        if self.vfo_window is not None:
+            self.vfo_window.close()
+        self.vfo_window = VfoWindow(self, vfo)
+
     def _tune(self, hz, vfo=None):
-        """Tune a VFO, by default the one being received on."""
+        """Tune a VFO, by default the one being received on. Returns why not, or None."""
         vfo = vfo or self._rx_vfo()
         try:
             self.link.set_vfo_frequency(vfo, hz)
         except ValueError as e:
             self.note(str(e))
-            return
+            return str(e)
         self.targets[vfo] = (hz, time.monotonic() + 1.5)
         self.vfo_disp[vfo].set(hz)
 
@@ -437,52 +433,26 @@ class PanelView(ttk.Frame):
 
     # ---- the radio's presets and messages
     @staticmethod
-    def _preset_text(n, hz):
-        what = "..." if hz is None else "(empty)" if hz == 0 else format_frequency(hz)
-        return f"{n:2d}  {what}"
-
-    @staticmethod
     def _message_text(n, text):
         return f"{n:2d}  " + ("..." if text is None else text or "(empty)")
 
     def _show_memories(self, st):
-        for box, items, show in ((self.preset_box, st.presets, self._preset_text),
-                                 (self.message_box, st.messages, self._message_text)):
-            values = tuple(show(n, v) for n, v in enumerate(items, 1))
-            if tuple(box.cget("values")) != values:
-                chosen = box.current()
-                box.config(values=values)
-                if chosen >= 0:
-                    box.current(chosen)
+        values = tuple(self._message_text(n, v) for n, v in enumerate(st.messages, 1))
+        box = self.message_box
+        if tuple(box.cget("values")) != values:
+            chosen = box.current()
+            box.config(values=values)
+            if chosen >= 0:
+                box.current(chosen)
+        if self.vfo_window is not None:
+            self.vfo_window.show(st)
         number, note = st.event
         if number != self.event_seen:
             self.event_seen = number
             if note:
                 self.note(note)
-
-    def load_preset(self):
-        n = self.preset_box.current()
-        hz = self.link.status().presets[n] if n >= 0 else None
-        if not hz:
-            self.note("choose a preset that holds a frequency")
-            return
-        self._tune(hz)
-
-    def save_preset(self):
-        n = self.preset_box.current()
-        hz = self._shown(self._rx_vfo())
-        if n < 0 or hz is None:
-            self.note("choose the preset to save to")
-            return
-        old = self.link.status().presets[n]
-        replacing = f", replacing {format_frequency(old)}" if old else ""
-        if not messagebox.askyesno("Save preset", f"Save {format_frequency(hz)} to preset {n + 1} "
-                                   f"in the radio{replacing}?", parent=self.winfo_toplevel()):
-            return
-        try:
-            self.link.save_preset(n + 1, hz)
-        except ValueError as e:
-            self.note(str(e))
+                if self.vfo_window is not None:
+                    self.vfo_window.say(note)
 
     def _message_chosen(self, _e=None):
         """Put the chosen message in the text box, ready to send."""
@@ -582,15 +552,6 @@ class PanelView(ttk.Frame):
             self.link.set_wpm(wpm + delta)
         except ValueError as e:
             self.note(str(e))
-
-    def go_to(self):
-        try:
-            hz = parse_frequency(self.goto_var.get())
-        except ValueError as e:
-            self.note(f"Not a frequency: {e}")
-            return
-        self.goto_var.set("")
-        self._tune(hz)
 
     def jump(self, band):
         self._tune(self.last_in_band.get(band) or band_ft8(band))

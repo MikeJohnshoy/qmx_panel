@@ -1,7 +1,8 @@
 """The large frequency display. Each digit can be tuned on its own: point at a
 digit and turn the mouse wheel, or click it and use the Up and Down keys (Left
 and Right move to another digit). Digits tune by their place value, so the
-digit under the pointer changes by 1, 10, 100 ... Hz and the rest carry."""
+digit under the pointer changes by 1, 10, 100 ... Hz and the rest carry.
+A double-click anywhere on the display calls on_open."""
 import tkinter as tk
 import tkinter.font as tkfont
 
@@ -9,10 +10,12 @@ from . import theme
 from .bands import digit_places, format_frequency
 
 PLACEHOLDER = "-.---.---"
+HINT = "double-click: go to, presets"
+HINT_MS = 700
 
 
 class FreqDisplay(tk.Frame):
-    def __init__(self, master, on_step, font, **kw):
+    def __init__(self, master, on_step, font, on_open=None, **kw):
         kw.setdefault("padx", 14)
         super().__init__(master, bg=theme.INSET, **kw)
         # A font's line box leaves much more room above the digits than they need,
@@ -25,6 +28,9 @@ class FreqDisplay(tk.Frame):
         self.row.bind("<Configure>", lambda e: self.config(width=e.width + 28,
                                                            height=self.cap + 2 * self.margin))
         self.on_step = on_step               # called with (place, direction)
+        self.on_open = on_open
+        self.hint = None                     # the hint window while it shows
+        self.hint_wait = None
         self.font = font
         self.text = None
         self.labels = []                     # (label, place or None)
@@ -37,6 +43,39 @@ class FreqDisplay(tk.Frame):
         self.bind("<Left>", lambda _e: self._move(1))
         self.bind("<Right>", lambda _e: self._move(-1))
         self.set(None)
+        if on_open:
+            for w in (self, self.row):
+                self._bind_open(w)
+
+    def _bind_open(self, w):
+        w.configure(cursor="hand2")
+        w.bind("<Double-Button-1>", self._open, add="+")
+        w.bind("<Enter>", self._hint_later, add="+")
+        w.bind("<Leave>", self._hint_off, add="+")
+
+    def _open(self, _e=None):
+        self._hint_off()
+        self.on_open()
+
+    def _hint_later(self, _e=None):
+        self._hint_off()
+        self.hint_wait = self.after(HINT_MS, self._hint_show)
+
+    def _hint_off(self, _e=None):
+        if self.hint_wait is not None:
+            self.after_cancel(self.hint_wait)
+            self.hint_wait = None
+        if self.hint is not None:
+            self.hint.destroy()
+            self.hint = None
+
+    def _hint_show(self):
+        self.hint_wait = None
+        x, y = self.winfo_pointerxy()
+        self.hint = tk.Toplevel(self)
+        self.hint.wm_overrideredirect(True)
+        tk.Label(self.hint, text=HINT, bg=theme.TILE_HI, fg=theme.TEXT, padx=6, pady=2).pack()
+        self.hint.geometry(f"+{x + 14}+{y + 18}")
 
     def set(self, hz):
         text = format_frequency(hz) if hz is not None else PLACEHOLDER
@@ -62,6 +101,8 @@ class FreqDisplay(tk.Frame):
                 lbl.bind("<MouseWheel>", lambda e, p=place: self.on_step(p, 1 if e.delta > 0 else -1))
                 lbl.bind("<Button-4>", lambda _e, p=place: self.on_step(p, 1))
                 lbl.bind("<Button-5>", lambda _e, p=place: self.on_step(p, -1))
+            if self.on_open:
+                self._bind_open(lbl)
             self.labels.append((lbl, place))
         self._paint()
 
