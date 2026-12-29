@@ -10,8 +10,9 @@ settings are) and **Extensions** (settings the radio cannot hold, kept on the PC
 Works on a QMX+: frequency, mode, band, keyer speed and keyer mode, RIT, CW decode,
 the Pwr button, the I/Q panadapter with its peak trace, listening through the PC
 speakers, the saved QMX volume, and TCI control and audio with WSJT-X (FT8 decodes;
-Tune and several FT8 cycles into a dummy load with good power). Tested on a fake
-radio only: VFO A and B and split. JTDX and Log4OM are untried.
+Tune and several FT8 cycles into a dummy load with good power), Log4OM over TCI,
+VFO A and B, CW send and macros, and the radio's presets and messages. Not yet
+checked: the transmit frequency in split. JTDX is untried.
 
 ## Radio tab
 
@@ -107,7 +108,7 @@ radio only: VFO A and B and split. JTDX and Log4OM are untried.
 - **The radio's frequency presets:** the "Preset" list holds the QMX's 16. **Load**
   tunes the receive VFO to the chosen one; **Save VFO here** stores that VFO's
   frequency in it, after asking. The panel changes a message or preset only on these
-  Save buttons, and reads it back to check. Saving has not been tried on the radio.
+  Save buttons, and reads it back to check.
 
 ## Extensions tab
 
