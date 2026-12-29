@@ -209,9 +209,13 @@ capture, `panadapter.py` the widget.
   and the mode is read with `SP` then `FR`. Copy and swap read both and write with
   `FA` and `FB`. The dial (panadapter, demodulator, TCI) is the receive VFO. TCI
   clients are told about split and cannot change it. Untried on the radio.
-- **CW send and macros:** `KY text;`, one command of at most 80 characters (the
-  radio's buffer); `?;` means it was not taken. Needs Allow transmit. Stop, leaving
-  the Radio tab and closing send `RX;`; whether that cuts off `KY` text is untried.
+- **CW send and macros:** `KY text;`, needs Allow transmit. `RX;` does not cut off
+  text the radio has buffered (tried), and no CAT command empties the buffer with
+  TS-480 compatibility off. So the panel holds the text and feeds it a character at
+  a time, keeping about 1.2 s queued, timed from the keyer speed. Stop, Escape,
+  leaving the Radio tab and closing drop what is held and send `RX;`. `KY;` replying
+  `KY2;` while text is still due means the key stopped the radio, and the rest is
+  dropped. Feeding is untried on the radio.
   Ten macros with `{FIELD}`s, kept in the panel's settings. With the radio's TS-480
   compatibility on, `KY` takes a fixed 24 characters; the panel is written for it off.
 - **Presets and messages:** `MMPresets|Preset 1..16;` (number, Hz, 0 = empty) and
