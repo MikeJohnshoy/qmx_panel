@@ -28,7 +28,7 @@ def last_frame(iq):
 
 
 def peak_axis_hz(frame, view):
-    lo, hi = sp.VIEWS[view]
+    lo, hi = sp.VIEWS.get(view, (sp.CAPTURE_LOW, sp.CAPTURE_HIGH))        # "Full": the whole capture
     px = sp.to_pixels(frame, lo, hi, 640)
     return sp.pixel_to_axis(int(np.argmax(px)), 640, lo, hi)
 
@@ -36,18 +36,18 @@ def peak_axis_hz(frame, view):
 class SpectrumTests(unittest.TestCase):
     def test_a_tone_above_the_dial_shows_above_the_dial(self):
         frame = last_frame(tone(sp.DIAL_HZ + 1000))
-        for view in ("12 kHz", "5 kHz", "Full"):
+        for view in ("24 kHz", "10 kHz", "Full"):
             self.assertAlmostEqual(peak_axis_hz(frame, view), 1000, delta=60, msg=view)
 
     def test_a_tone_below_the_dial_shows_below_it(self):
         frame = last_frame(tone(sp.DIAL_HZ - 2300))
-        self.assertAlmostEqual(peak_axis_hz(frame, "12 kHz"), -2300, delta=60)
+        self.assertAlmostEqual(peak_axis_hz(frame, "24 kHz"), -2300, delta=60)
         self.assertAlmostEqual(peak_axis_hz(frame, "Full"), -2300, delta=120)
 
     def test_i_is_the_left_channel_and_q_the_right(self):
         z = tone(sp.DIAL_HZ + 1500)
         frame = last_frame(np.column_stack((z.real, z.imag)))     # (n, 2) real, as the sound card gives it
-        self.assertAlmostEqual(peak_axis_hz(frame, "12 kHz"), 1500, delta=60)
+        self.assertAlmostEqual(peak_axis_hz(frame, "24 kHz"), 1500, delta=60)
         swapped = last_frame(np.column_stack((z.imag, z.real)))   # I and Q exchanged mirrors the band
         self.assertLess(peak_axis_hz(swapped, "Full"), -12000)    # 12000 - 1500 about 0: below the capture's center
 
@@ -70,7 +70,7 @@ class SpectrumTests(unittest.TestCase):
             s.feed(z[i:i + 777])
         frames = s.take()
         self.assertEqual(len(frames), 10)
-        self.assertAlmostEqual(peak_axis_hz(frames[-1], "12 kHz"), 700, delta=60)
+        self.assertAlmostEqual(peak_axis_hz(frames[-1], "24 kHz"), 700, delta=60)
 
     def test_wrong_shape_is_refused(self):
         with self.assertRaises(ValueError):
@@ -134,7 +134,7 @@ class TuningTests(unittest.TestCase):
 
 
 class DisplayTests(unittest.TestCase):
-    def make(self, view="12 kHz"):
+    def make(self, view="24 kHz"):
         return sp.Display(320, 60, 80, view)
 
     def test_image_has_the_trace_over_the_waterfall(self):
@@ -165,7 +165,7 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual(int(d.fall.rows.sum()), 0)
         s.feed(tone(sp.DIAL_HZ + 2000, seconds=0.5, amp=0.1, noise=0.001))
         d.step(s.take(), 7_042_000, sp.MODE_USB, 2500, 700, 700)
-        d.set_view("5 kHz")
+        d.set_view("10 kHz")
         self.assertEqual(int(d.fall.rows.sum()), 0)
         with self.assertRaises(ValueError):
             d.set_view("1 MHz")
@@ -189,7 +189,7 @@ class DisplayTests(unittest.TestCase):
         self.assertAlmostEqual(x, d.dial_column(sp.MODE_CWR, 700), delta=0.5)
 
     def test_the_view_is_centered_on_the_marker_so_signals_stay_put_between_modes(self):
-        d = self.make("5 kHz")
+        d = self.make("10 kHz")
         for mode in (sp.MODE_USB, sp.MODE_CW, sp.MODE_CWR):
             self.assertAlmostEqual(d.dial_column(mode, 700), 160, delta=0.5, msg=mode)
         # the same carrier at 10 MHz: on the dial it is 12000 Hz in the baseband in USB,
@@ -198,40 +198,35 @@ class DisplayTests(unittest.TestCase):
         for mode, base in ((sp.MODE_USB, 12000), (sp.MODE_CW, 12700), (sp.MODE_CWR, 11300)):
             s = sp.Spectrum()
             s.feed(tone(base, seconds=0.5, amp=0.1, noise=0.001))
-            dd = self.make("5 kHz")
+            dd = self.make("10 kHz")
             dd.step(s.take(), 10_000_000, mode, 300, 700, 700)
             columns[mode] = int(np.argmax(dd.trace))
         self.assertEqual(len(set(columns.values())), 1, columns)
         self.assertAlmostEqual(columns[sp.MODE_USB], 160, delta=3)
 
-    def test_the_view_slides_back_inside_the_capture_at_its_edge(self):
-        d = self.make("12 kHz")
-        self.assertEqual(d.span_for(sp.MODE_USB, 700), (-12000, 12000))
-        self.assertEqual(d.span_for(sp.MODE_CW, 700), (-12000, 12000))      # cannot reach 12700
-        self.assertEqual(d.span_for(sp.MODE_CWR, 700), (-12700, 11300))
-        self.assertAlmostEqual(d.dial_column(sp.MODE_CW, 700), 160 + 700 / 24000 * 320, delta=0.5)
-        self.assertAlmostEqual(d.dial_column(sp.MODE_CWR, 700), 160, delta=0.5)
-        d = self.make("Full")
-        self.assertEqual(d.span_for(sp.MODE_CW, 700), (-36000, 12000))
-        self.assertEqual(d.span_for(sp.MODE_CWR, 700), (-36000, 12000))
+    def test_a_view_stays_centered_past_the_capture_edge(self):
+        d = self.make("24 kHz")
+        for mode, shift in ((sp.MODE_USB, 0), (sp.MODE_CW, 700), (sp.MODE_CWR, -700)):
+            self.assertEqual(d.span_for(mode, 700), (-12000 + shift, 12000 + shift))
+            self.assertAlmostEqual(d.dial_column(mode, 700), 160, delta=0.5)
 
-    def test_every_view_stays_inside_the_capture_in_every_mode(self):
-        for view in sp.VIEWS:
-            d = self.make(view)
-            for mode in (sp.MODE_USB, sp.MODE_CW, sp.MODE_CWR):
-                lo, hi = d.span_for(mode, 950)
-                self.assertGreaterEqual(lo, sp.CAPTURE_LOW)
-                self.assertLessEqual(hi, sp.CAPTURE_HIGH)
-                self.assertEqual(hi - lo, sp.VIEWS[view][1] - sp.VIEWS[view][0])
+    def test_columns_past_the_capture_stay_empty(self):
+        d = sp.Display(240, 60, 80, "24 kHz")                       # 100 Hz per column
+        spec = sp.Spectrum()
+        spec.feed(tone(sp.DIAL_HZ + 2000, seconds=0.5, amp=0.1, noise=0.01))
+        d.step(spec.take(), 10_000_000, sp.MODE_CW, 300, 700, 700)   # 700 Hz beyond the capture on the right
+        self.assertEqual(float(d.trace[-7:].max()), 0.0)
+        self.assertEqual(int(d.fall.rows[0, -7:].max()), 0)
+        self.assertGreater(int(d.fall.rows[0, :-7].max()), 0)
 
     def test_a_click_in_cw_on_the_marker_leaves_the_dial(self):
-        d = self.make("5 kHz")
+        d = self.make("10 kHz")
         axis = d.axis_at(160, sp.MODE_CW, 700)             # the center column is the marker
         self.assertAlmostEqual(axis, 700, delta=40)
         self.assertEqual(sp.click_to_dial(10_000_000, 700, sp.MODE_CW, 700), 10_000_000)
 
     def test_the_waterfall_restarts_when_the_mode_slides_the_view(self):
-        d = self.make("5 kHz")
+        d = self.make("10 kHz")
         s = sp.Spectrum()
         s.feed(tone(12000, seconds=0.5, amp=0.1, noise=0.001))
         d.step(s.take(), 10_000_000, sp.MODE_USB, 300, 700, 700)
@@ -325,7 +320,7 @@ class CaptureTests(unittest.TestCase):
         self.assertFalse(cap.running)
         self.assertTrue(sd.stream.closed)
         self.assertAlmostEqual(cap.peak, 0.5, delta=0.01)
-        self.assertAlmostEqual(peak_axis_hz(frames[-1], "12 kHz"), 1000, delta=60)
+        self.assertAlmostEqual(peak_axis_hz(frames[-1], "24 kHz"), 1000, delta=60)
 
     def test_a_device_that_will_not_open_is_reported(self):
         class Broken(FakeSd):
@@ -352,14 +347,14 @@ class FinerBinsTests(unittest.TestCase):
         self.assertEqual(spec.hop, 2048)
 
     def test_narrow_views_use_finer_bins(self):
-        self.assertEqual(sp.VIEW_NFFT["2 kHz"], 16384)
-        self.assertEqual(sp.VIEW_NFFT["5 kHz"], 8192)
+        self.assertEqual(sp.VIEW_NFFT["5 kHz"], 16384)
+        self.assertEqual(sp.VIEW_NFFT["10 kHz"], 8192)
         self.assertEqual(set(sp.VIEW_NFFT), set(sp.VIEWS))
         spec = sp.Spectrum(nfft=16384, hop=2048)
         t = np.arange(16384 * 2) / sp.RATE
         spec.feed(np.exp(2j * np.pi * (sp.DIAL_HZ + 300) * t).astype(np.complex64))
-        px = sp.to_pixels(spec.take()[-1], -2000, 2000, 1000)
-        self.assertAlmostEqual((int(np.argmax(px)) + 0.5) * 4 - 2000, 300, delta=8)
+        px = sp.to_pixels(spec.take()[-1], -2500, 2500, 1000)
+        self.assertAlmostEqual((int(np.argmax(px)) + 0.5) * 5 - 2500, 300, delta=8)
 
     def test_the_display_can_change_width(self):
         d = sp.Display(640, 50, 40)
@@ -369,21 +364,57 @@ class FinerBinsTests(unittest.TestCase):
         self.assertEqual(d.fall.rows.shape, (40, 1000))
 
 
+class PeakTests(unittest.TestCase):
+    def test_a_peak_stays_after_the_signal_and_falls_quickly(self):
+        d = sp.Display(240, 60, 80, "24 kHz")
+        col = 140                                              # 2000 Hz above the dial
+        loud = sp.Spectrum()
+        loud.feed(tone(sp.DIAL_HZ + 2050, seconds=0.2, amp=0.1, noise=0.001))
+        d.step(loud.take(), 10_000_000, sp.MODE_DIGI, 3200, 700, 700)
+        first = float(d.peak[col])
+        self.assertGreater(first, 0.8)
+        quiet = sp.Spectrum()
+        quiet.feed(tone(sp.DIAL_HZ - 5000, seconds=0.3, amp=0.001, noise=0.001))
+        frames = quiet.take()
+        d.step(frames[:4], 10_000_000, sp.MODE_DIGI, 3200, 700, 700)
+        self.assertAlmostEqual(float(d.peak[col]), first - 4 * sp.PEAK_FALL, delta=1e-6)
+        for _ in range(12):
+            d.step(frames[:4], 10_000_000, sp.MODE_DIGI, 3200, 700, 700)
+        self.assertLess(float(d.peak[col]), 0.4)
+
+    def test_the_peak_line_can_be_hidden_and_restarts_on_retune(self):
+        d = sp.Display(240, 60, 80, "24 kHz")
+        spec = sp.Spectrum()
+        spec.feed(tone(sp.DIAL_HZ + 2000, seconds=0.2, amp=0.1, noise=0.001))
+        frames = spec.take()
+        d.step(frames, 10_000_000, sp.MODE_DIGI, 3200, 700, 700)
+        for _ in range(6):
+            img = d.step(frames[:0], 10_000_000, sp.MODE_DIGI, 3200, 700, 700)
+        d.trace = np.zeros(240)                                 # the signal gone: only the peak is left
+        img = d.step([], 10_000_000, sp.MODE_DIGI, 3200, 700, 700)
+        self.assertTrue((img[:60] == np.array(sp.PEAK)).all(axis=2).any())
+        d.show_peak = False
+        img = d.step([], 10_000_000, sp.MODE_DIGI, 3200, 700, 700)
+        self.assertFalse((img[:60] == np.array(sp.PEAK)).all(axis=2).any())
+        d.step([], 10_000_100, sp.MODE_DIGI, 3200, 700, 700)
+        self.assertIsNone(d.peak)
+
+
 class RitDisplayTests(unittest.TestCase):
     def test_the_dial_marker_stays_and_the_rx_marker_moves(self):
-        d = sp.Display(1000, 50, 40, view="5 kHz")                 # 10 Hz per column, the dial in the middle
+        d = sp.Display(1000, 50, 40, view="10 kHz")                 # 10 Hz per column, the dial in the middle
         dial = d.dial_column(sp.MODE_DIGI, 700)
         self.assertAlmostEqual(dial, 500.0, places=3)
         for rit in (300, -250, 2000):
-            self.assertAlmostEqual(d.dial_column(sp.MODE_DIGI, 700, rit), dial, places=3)
+            self.assertAlmostEqual(d.dial_column(sp.MODE_DIGI, 700), dial, places=3)
             self.assertAlmostEqual(d.rx_column(sp.MODE_DIGI, 700, rit) - dial, rit / 10, places=3)
-        self.assertAlmostEqual(d.rx_column(sp.MODE_CW, 700, 300) - d.dial_column(sp.MODE_CW, 700, 300), 30.0, places=3)
+        self.assertAlmostEqual(d.rx_column(sp.MODE_CW, 700, 300) - d.dial_column(sp.MODE_CW, 700), 30.0, places=3)
 
     def test_a_carrier_on_the_dial_stays_centered_when_the_rit_changes(self):
         # WWV on 15 MHz, dial 15.000 MHz. The radio's capture is centered on the receive frequency
         # (dial plus RIT), so with RIT +2000 the carrier is 2000 Hz below the baseband's dial position.
         for rit in (0, 2000, -1500):
-            d = sp.Display(1000, 50, 40, view="5 kHz")
+            d = sp.Display(1000, 50, 40, view="10 kHz")
             spec = sp.Spectrum()
             t = np.arange(8192) / sp.RATE
             spec.feed((0.001 * np.exp(2j * np.pi * (sp.DIAL_HZ - rit) * t)).astype(np.complex64))
@@ -392,21 +423,23 @@ class RitDisplayTests(unittest.TestCase):
             peak = (top.min() + top.max()) / 2                     # the middle of the strongest columns
             self.assertAlmostEqual(peak, 500, delta=3, msg=rit)
 
-    def test_the_view_slides_inside_the_shifted_capture(self):
-        d = sp.Display(1000, 50, 40, view="12 kHz")
-        lo, hi = d.span_for(sp.MODE_DIGI, 700, -3000)              # the capture ends 3000 Hz lower
-        self.assertEqual(hi, sp.CAPTURE_HIGH - 3000)
-        self.assertEqual(hi - lo, 24000)
+    def test_negative_rit_leaves_the_right_edge_empty_and_the_view_in_place(self):
+        d = sp.Display(240, 60, 80, "24 kHz")
+        spec = sp.Spectrum()
+        spec.feed(tone(sp.DIAL_HZ, seconds=0.5, amp=0.1, noise=0.01))
+        d.step(spec.take(), 10_000_000, sp.MODE_DIGI, 3200, 700, 700, rit_hz=-3000)
+        self.assertEqual(d.span_for(sp.MODE_DIGI, 700), (-12000, 12000))
+        self.assertEqual(float(d.trace[-30:].max()), 0.0)
 
     def test_labels_and_clicks_are_relative_to_the_dial(self):
-        d = sp.Display(1000, 50, 40, view="5 kHz")
-        x = d.dial_column(sp.MODE_DIGI, 700, 2000) - 200           # 2000 Hz left of the dial marker
-        axis = d.axis_at(x, sp.MODE_DIGI, 700, 2000)
+        d = sp.Display(1000, 50, 40, view="10 kHz")
+        x = d.dial_column(sp.MODE_DIGI, 700) - 200           # 2000 Hz left of the dial marker
+        axis = d.axis_at(x, sp.MODE_DIGI, 700)
         self.assertEqual(sp.click_to_dial(15_000_000, axis, sp.MODE_DIGI, 700), 14_998_000)
-        self.assertIn("15000.0", [t for _c, t in d.ticks(15_000_000, sp.MODE_DIGI, 700, 2000)])
+        self.assertIn("15000.0", [t for _c, t in d.ticks(15_000_000, sp.MODE_DIGI, 700)])
 
     def test_the_passband_shade_follows_the_receive_frequency(self):
-        d = sp.Display(1000, 50, 40, view="5 kHz")
+        d = sp.Display(1000, 50, 40, view="10 kHz")
         shade = np.array(sp.SHADE)
         def span(img):
             cols = np.where((img[5] == shade).all(axis=1))[0]

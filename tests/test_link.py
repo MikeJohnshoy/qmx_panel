@@ -383,5 +383,30 @@ class RitTests(unittest.TestCase):
             self.assertFalse(ALLOWED.fullmatch(c), c)
 
 
+class PowerOffTests(unittest.TestCase):
+    def test_power_off_unkeys_restores_iq_and_switches_off_in_that_order(self):
+        f = Fake()
+        f.state["Q9"] = "0"
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().connected and link.status().freq))
+            link.set_iq(True)
+            link.set_tx(True)
+            self.assertTrue(wait_for(lambda: link.status().tx))
+            self.assertTrue(link.power_off())
+        finally:
+            link.stop()
+        log = f.cat_log
+        off = log.index("PS0")
+        self.assertLess(log.index("RX"), off)
+        self.assertLess(len(log) - 1 - log[::-1].index("Q9 0"), off)
+        self.assertEqual(f.state["TQ"], "0")
+        self.assertFalse(f.power)
+        self.assertFalse(link.running)
+
+    def test_power_off_without_a_radio_reports_failure(self):
+        self.assertFalse(RadioLink(lambda: None).power_off())
+
+
 if __name__ == "__main__":
     unittest.main()

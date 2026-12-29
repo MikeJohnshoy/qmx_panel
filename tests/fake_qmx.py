@@ -47,6 +47,7 @@ class FakeQMX:
         self.value_cell = None         # (row, col) of the selected value as last drawn
 
     # ---- serial API
+    power = True
     def open(self): pass
     def close(self): pass
     def flush(self): pass
@@ -61,6 +62,8 @@ class FakeQMX:
         return d
 
     def write(self, data):
+        if not self.power:             # switched off: nothing is heard
+            return
         if self.term:
             self.keys.append(data)
             self._term_key(data)
@@ -89,6 +92,7 @@ class FakeQMX:
         elif c == "PC": r = "PC56" if self.state["TQ"] == "1" else "PC00"
         elif c == "SW": r = "SW111" if self.state["TQ"] == "1" else "SW"
         elif c == "MU": pass
+        elif c == "PS0": self.power = False
         elif c == "TB":
             r = f"TB0{len(self.tb[:40]):02d}{self.tb[:40]}"
             self.tb = self.tb[40:]
