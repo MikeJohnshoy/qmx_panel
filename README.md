@@ -89,9 +89,23 @@ radio only: VFO A and B and split. JTDX and Log4OM are untried.
   playing, so turn one of them down. This is also the audio TCI clients receive.
 - "Allow transmit" must be ticked before the TX button works. Opening the Terminal
   tab, closing the window or unticking it sends RX.
-- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX`, `RX`, `MU`, `Q9 0;`, `Q9 1;`, the RIT commands `RT`, `RC`, `RR`, `RU` and `RD`, `FB` and `FR` (the VFOs), `PS0` (the Pwr button) and `MM` sets of the CW passband, CW center and keyer mode.
+- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX`, `RX`, `MU`, `Q9 0;`, `Q9 1;`, the RIT commands `RT`, `RC`, `RR`, `RU` and `RD`, `FB` and `FR` (the VFOs), `KY` (CW text), `PS0` (the Pwr button) and `MM` sets of the CW passband, CW center and keyer mode, and, when you save, of one preset or message.
 - Opening the Terminal tab releases the serial port for it; the panel takes it
   back when you leave.
+
+- **CW send and macros** (CW and CWR): type a text and press Send or Enter, or
+  press one of the ten macro buttons. The panel sends it with `KY`, at the keyer
+  speed, so it transmits: it needs "Allow transmit". A text is at most 80
+  characters: letters, digits, space and `. , ? / = + -`. **Stop** sends `RX;`;
+  the paddle also interrupts the radio. Not yet tried on the radio.
+- **The radio's messages** (CW and CWR): the list beside "CW send" holds the QMX's
+  12 CW messages. Choose one to put it in the text box, then Send. "Save to radio..."
+  stores the text box (at most 50 characters) as one of the 12; it asks before
+  replacing a message.
+- **The radio's frequency presets:** the "Preset" list holds the QMX's 16. **Load**
+  tunes the receive VFO to the chosen one; **Save VFO here** stores that VFO's
+  frequency in it, after asking. The panel changes a message or preset only on these
+  Save buttons, and reads it back to check. Saving has not been tried on the radio.
 
 ## Extensions tab
 
@@ -106,6 +120,9 @@ Settings are saved in `.qmx_panel\settings.json` in your home folder.
   checks it each time the radio connects and, if it differs or is muted, puts it back and says so. Only
   playback devices with QMX in their name are read or changed. This uses the
   `pycaw` package.
+- **CW macros:** the label and text of each of the ten buttons, and up to eight
+  fields such as `MYCALL` and `PARK`, written `{MYCALL}` in a text. A macro that
+  names an empty field is not sent.
 - **TCI server:** run it or not, address, port, and "Auto TX audio level".
 
 ## TCI control
