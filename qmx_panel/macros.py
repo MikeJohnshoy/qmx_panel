@@ -12,6 +12,22 @@ _FIELD = re.compile(r"\{([A-Za-z0-9_]+)\}")
 _SENDABLE = re.compile(r"[A-Z0-9 .,?/=+\-]*")
 
 
+# Morse elements, only to time how long a character takes to send.
+MORSE = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,?/=+-",
+    (".- -... -.-. -.. . ..-. --. .... .. .--- -.- .-.. -- -. --- .--. --.- .-. ... - "
+     "..- ...- .-- -..- -.-- --.. ----- .---- ..--- ...-- ....- ..... -.... --... ---.. ----. "
+     ".-.-.- --..-- ..--.. -..-. -...- .-.-. -....-").split()))
+
+
+def cw_seconds(text, wpm):
+    """How long text takes to send at wpm, including the space after each character."""
+    units = 0
+    for c in text:
+        code = MORSE.get(c)
+        units += 4 if code is None else sum(1 if e == "." else 3 for e in code) + len(code) - 1 + 3
+    return units * 1.2 / wpm
+
+
 def cw_text(text):
     """The text as it goes to the radio: capitals, single spaces. ValueError when
     it holds a character the panel does not send or is too long."""

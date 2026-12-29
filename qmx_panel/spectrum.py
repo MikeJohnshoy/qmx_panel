@@ -160,7 +160,7 @@ BACK = (12, 12, 12)
 SHADE = (26, 40, 62)
 AREA = (28, 78, 118)
 LINE = (143, 211, 244)
-PEAK = (190, 134, 52)
+PEAK = (72, 132, 196)
 
 
 def trace_rgb(levels, height, shade=None, peak=None):

@@ -133,7 +133,8 @@ class PanelView(ttk.Frame):
         self.preset_box.pack(side="left")
         ttk.Button(tune, text="Load", width=6, command=self.load_preset).pack(side="left", padx=4)
         ttk.Button(tune, text="Save VFO here", command=self.save_preset).pack(side="left")
-        self.memory_seen = 0                 # the last save result shown
+        self.event_seen = 0                  # the last event from the link that was shown
+        self.winfo_toplevel().bind("<Escape>", self._escape, add="+")
 
         row = ttk.Frame(self)
         row.pack(fill="x", padx=12, pady=6)
@@ -427,6 +428,11 @@ class PanelView(ttk.Frame):
         for b in self.send_btns:
             b.state(["!disabled"] if self.allow_tx.get() else ["disabled"])
 
+    def _escape(self, _e=None):
+        """Escape on the Radio tab is the CW Stop button."""
+        if self.winfo_ismapped():
+            self.link.stop_cw()
+
     # ---- the radio's presets and messages
     @staticmethod
     def _preset_text(n, hz):
@@ -446,9 +452,9 @@ class PanelView(ttk.Frame):
                 box.config(values=values)
                 if chosen >= 0:
                     box.current(chosen)
-        number, note = st.memory_note
-        if number != self.memory_seen:
-            self.memory_seen = number
+        number, note = st.event
+        if number != self.event_seen:
+            self.event_seen = number
             if note:
                 self.note(note)
 

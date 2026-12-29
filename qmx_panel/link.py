@@ -13,7 +13,7 @@ import serial
 
 from . import filters
 from .radio import Cat
-from .macros import cw_text
+from .macros import cw_seconds, cw_text
 from .bands import MAX_HZ, MIN_HZ
 
 # The only commands the panel sends. No CR or LF is ever sent (a CR switches
@@ -52,6 +52,7 @@ _MM_TEXT = re.compile(r"^MM(.+);$")
 _MM_VALUE = re.compile(r"^MM(.*);$", re.S)
 PRESETS, MESSAGES = 16, 12               # the radio's memory slots
 MESSAGE_MAX = 50
+CW_LEAD = 1.2                            # seconds of CW to keep waiting in the radio
 MEMORY = {"presets": ("Presets|Preset", PRESETS), "messages": ("Messages|Message", MESSAGES)}
 _PC = re.compile(r"^PC(\d+);$")
 _SW = re.compile(r"^SW(\d+);$")
@@ -91,7 +92,7 @@ class Status:
     rit_hz: Optional[int] = None        # the RIT offset, from IF
     presets: tuple = (None,) * PRESETS   # Hz; 0 = empty, None = not read yet
     messages: tuple = (None,) * MESSAGES # text; "" = empty, None = not read yet
-    memory_note: tuple = (0, "")         # (number, what happened to the last save)
+    event: tuple = (0, "")               # (number, something to tell the operator once)
     rit_step: Optional[int] = None      # RR, the RIT step in Hz
     stamp: float = 0.0
 
@@ -113,10 +114,13 @@ class RadioLink:
         self._vfo_ops = []                   # copies and swaps to do
         self._vfo = "A"                      # the VFO mode last sent or read
         self._cw_sent = False                # CW text has been sent and not stopped
+        self._cw_pending = ""                # CW text not yet handed to the radio
+        self._cw_until = 0.0                 # when the radio should finish what it has
+        self._cw_last = 0.0                  # when text was last handed to it
         self._memory_reads = []              # (kind, slot) still to read
         self._memory_saves = []              # (kind, slot, value) to write
         self._memory_saved = {}              # (kind, slot) -> value to check when read back
-        self._saves = 0
+        self._events = 0
         self._pending_rit = None             # a RIT offset to set, Hz
         self._rit_relative = None            # RU and RD move the offset (True) or set it (False); not yet known (None)
         self._filter_due = True              # read the CW filter and I/Q mode at the next poll
@@ -267,18 +271,63 @@ class RadioLink:
         self.send("TX;" if on else "RX;")
 
     def send_cw(self, text):
-        """Send text as CW (KY). This transmits: the caller checks that it may."""
+        """Send text as CW. This transmits: the caller checks that it may. The
+        text is held here and handed to the radio a character at a time, because
+        CAT has no command that empties the radio's CW buffer."""
         text = cw_text(text)
         if text:
-            self.send(f"KY {text};")
-            self._cw_sent = True
+            with self._lock:
+                busy = self._cw_pending or time.monotonic() < self._cw_until
+                self._cw_pending += (" " if busy else "") + text
+                self._cw_sent = True
 
     def stop_cw(self):
-        """Drop CW text not yet handed to the radio and unkey it."""
-        with self._lock:
-            self._queue = [c for c in self._queue if not c.startswith("KY ")]
+        """Drop CW text not yet handed to the radio and unkey it. The radio
+        finishes the character or two it already has."""
+        self._drop_cw()
         self.send("RX;")
         self._cw_sent = False
+
+    def _event(self, text):
+        """Post a message for the panel to show once; the lock is held."""
+        self._events += 1
+        self._status.event = (self._events, text)
+
+    def _drop_cw(self):
+        with self._lock:
+            self._cw_pending, self._cw_until = "", 0.0
+
+    def _feed_cw(self, cat):
+        """Top up the radio's CW buffer (KY) to CW_LEAD seconds of sending."""
+        now = time.monotonic()
+        with self._lock:
+            pending, until, wpm = self._cw_pending, self._cw_until, self._status.wpm or 15
+        if not pending:
+            return
+        # "KY2;" = nothing sending: with text still due, the operator's key stopped it.
+        if until - now > 0.6 and now - self._cw_last > 0.05 and self._ask(cat, "KY;") == "KY2;":
+            self._drop_cw()
+            with self._lock:
+                self._event("CW send stopped at the radio")
+            return
+        while True:
+            with self._lock:
+                pending, until = self._cw_pending, self._cw_until
+                if not pending or until - time.monotonic() >= CW_LEAD:
+                    return
+            chunk = pending[:2] if pending.startswith(" ") else pending[:1]
+            cmd = f"KY {chunk};"
+            if not ALLOWED.fullmatch(cmd):
+                raise ValueError(f"the panel does not send {cmd!r}")
+            self._sent(cat, cmd)
+            if self._refused(cat, 0.03):
+                return                           # the radio's buffer is full: try next time
+            with self._lock:
+                if self._cw_pending != pending and not self._cw_pending.startswith(pending):
+                    return                       # stopped meanwhile
+                self._cw_pending = self._cw_pending[len(chunk):]
+                self._cw_last = time.monotonic()
+                self._cw_until = max(self._cw_last, self._cw_until) + cw_seconds(chunk, wpm)
 
     # ---- the radio's frequency presets and CW messages
     def read_memories(self):
@@ -330,11 +379,10 @@ class RadioLink:
                 setattr(self._status, kind, tuple(held))
                 wanted = self._memory_saved.pop((kind, slot), None)
                 if wanted is not None:
-                    self._saves += 1
                     name = f"{kind[:-1]} {slot}"
                     note = (f"saved {name} in the radio" if value == wanted else
                             f"the radio did not keep {name}: it shows {value!r}")
-                    self._status.memory_note = (self._saves, note)
+                    self._event(note)
 
     def set_rit_on(self, on):
         self.send(f"RT{int(bool(on))};")
@@ -431,6 +479,7 @@ class RadioLink:
                              "(is the terminal open, or another program using it?)")
             return None
         self._set_status(connected=True, message=f"connected on {port}")
+        self._drop_cw()                      # never carry unsent CW over to a new connection
         self.read_memories()
         return cat
 
@@ -544,8 +593,6 @@ class RadioLink:
             reads, self._memory_reads = self._memory_reads[:3], self._memory_reads[3:]
         for cmd in queue:
             self._sent(cat, cmd)
-            if cmd.startswith("KY ") and self._refused(cat):
-                self._set_status(message="the radio did not take the CW text (still sending the last one?)")
             if cmd.startswith("FR"):
                 self._vfo = next(k for k, v in VFO_MODES.items() if f"FR{v};" == cmd)
             time.sleep(0.03)
@@ -555,6 +602,7 @@ class RadioLink:
             time.sleep(0.03)
         for op in ops:
             self._vfo_op(cat, op)
+        self._feed_cw(cat)
         self._memories(cat, saves, reads)
         with self._lock:
             rit, self._pending_rit = self._pending_rit, None

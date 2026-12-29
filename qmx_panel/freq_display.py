@@ -3,6 +3,7 @@ digit and turn the mouse wheel, or click it and use the Up and Down keys (Left
 and Right move to another digit). Digits tune by their place value, so the
 digit under the pointer changes by 1, 10, 100 ... Hz and the rest carry."""
 import tkinter as tk
+import tkinter.font as tkfont
 
 from . import theme
 from .bands import digit_places, format_frequency
@@ -13,8 +14,16 @@ PLACEHOLDER = "-.---.---"
 class FreqDisplay(tk.Frame):
     def __init__(self, master, on_step, font, **kw):
         kw.setdefault("padx", 14)
-        kw.setdefault("pady", 4)
         super().__init__(master, bg=theme.INSET, **kw)
+        # A font's line box leaves much more room above the digits than they need,
+        # and how much differs between systems, so the height comes from the ascent.
+        ascent = tkfont.Font(font=font).metrics("ascent")
+        self.margin = round(ascent * 0.22)
+        self.cap = round(ascent * 0.72)      # about the height of a digit
+        self.row = tk.Frame(self, bg=theme.INSET)
+        self.row.place(x=0, y=self.margin + self.cap - ascent - 3)   # 3: the label's border and padding
+        self.row.bind("<Configure>", lambda e: self.config(width=e.width + 28,
+                                                           height=self.cap + 2 * self.margin))
         self.on_step = on_step               # called with (place, direction)
         self.font = font
         self.text = None
@@ -44,7 +53,7 @@ class FreqDisplay(tk.Frame):
             lbl.destroy()
         self.labels = []
         for c, place in zip(text, digit_places(text)):
-            lbl = tk.Label(self, text=c, font=self.font, bg=theme.INSET, fg=theme.TRACE, padx=1)
+            lbl = tk.Label(self.row, text=c, font=self.font, bg=theme.INSET, fg=theme.TRACE, padx=1)
             lbl.pack(side="left")
             if place is not None:
                 lbl.bind("<Enter>", lambda _e, p=place: self._enter(p))
