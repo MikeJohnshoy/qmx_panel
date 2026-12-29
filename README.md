@@ -3,54 +3,52 @@
 A QMX+ remote control panel for Windows: one USB-C cable to the radio, TCI
 for other programs.
 
-**Status: design and bench testing.** The window has a **Panel** tab (frequency,
-band, mode, transmit state), a **Terminal** tab (the QMX's own terminal menus,
-in a window) and a **Radio** outline tab. The Panel tab works on a QMX+
-(frequency, mode, band, steps, keyer speed; the S-meter bar and RIT are untried).
-TCI control (frequency, mode, PTT, keyer speed) and TCI audio work with WSJT-X on a
-QMX+: FT8 decodes, and transmit (Tune and several FT8 cycles) into a dummy load with
-good power. JTDX and Log4OM are untried. The I/Q panadapter and listening through
-the PC speakers work on a QMX+.
+**Status: design and bench testing.** The window has three tabs: **Radio** (the
+radio's front panel), **Terminal** (the QMX's own terminal menus, where all its
+settings are) and **Extensions** (settings the radio cannot hold, kept on the PC).
 
-## Panel tab
+Works on a QMX+: frequency, mode, band, keyer speed, RIT, CW decode, the I/Q
+panadapter, listening through the PC speakers, and TCI control and audio with
+WSJT-X (FT8 decodes; Tune and several FT8 cycles into a dummy load with good
+power). Tested on a fake radio and fake sound devices only: the keyer mode
+drop-down, the Pwr button, the saved sound devices, the QMX volume restore, the
+panadapter peak trace and the TCI settings on the Extensions tab. JTDX and Log4OM
+are untried.
 
-    py -m qmx_panel            (or: py -m qmx_panel --port COM3)
+## Radio tab
 
-- Shows the radio's frequency, band, mode, RX/TX, an S-meter bar (the radio's `SM` reading in dB, 0 to 80) and, while
+    py -m pip install -r requirements.txt     (once, and after an update that adds a package)
+    py -m qmx_panel                           (or: py -m qmx_panel --port COM3)
+
+- Band and mode are drop-down lists left of the frequency. The **Pwr** button at
+  top right has a green lamp while the radio answers, with RX or TX under it. Press
+  it and confirm to stop transmitting, shut down audio and TCI, switch the radio
+  off (`PS0;`) and close the panel. CAT cannot switch the radio on again: use its
+  power knob. Closing the window leaves the radio on.
+- Shows an S-meter bar (the radio's `SM` reading in dB, 0 to 80) and, while
   transmitting, power and SWR. It polls the radio over CAT about 5 times a second.
 - Tune a digit of the frequency display on its own: point at a digit and turn the
   mouse wheel (the digit under the pointer changes by 1, 10, 100 ... Hz and the rest
   carry), or click a digit and use the Up and Down keys (Left and Right pick another
-  digit). Every place down to 1 Hz can be tuned, whatever the radio's own tune-rate
-  menu enables. The + and - buttons step by the step buttons (the radio's own enabled
-  VFO tune rates, read from the saved Radio-tab menu: 10 Hz, 100 Hz, 500 Hz and 1 kHz
-  until it has been read), and "Go to" takes kHz or MHz.
-- RIT: two smaller displays under the frequency show RX (the frequency the radio
-  listens on, the VFO plus the RIT offset) and TX (the VFO). Digits on the RX
-  display change the RIT offset (turning RIT on); digits on the TX display tune the
-  VFO. The RIT box switches it on and off, "Clear" sets the offset to zero and RIT
-  off (`RC`), and RIT - and + move the offset by the RIT step (1 Hz, 10 Hz, 100 Hz,
-  500 Hz or 1 kHz, which is the radio's `RR` setting). The offset reaches 9999 Hz
-  either way. The panel reads the offset and on/off state from the radio's `IF`
-  reply. The radio's "CAT RU and RD" setting makes `RU` and `RD` either set the offset
-  or move it; the panel finds out which the first time you change the RIT, with two
-  1 Hz steps, then sends the right amounts. If it cannot read `IF` it says so and
-  leaves RIT alone. The panadapter stays centered on the dial, where you transmit:
-  the amber line and the frequency labels do not move when you change the RIT, and a
-  carrier on the dial stays in the center. A green line marked RX shows the receive
-  frequency, RIT away from the amber line, and the lighter passband band moves with
-  it. (The radio's I/Q capture is really centered on the receive frequency, so the
-  panel shifts the picture by the RIT to keep the dial in the middle; a wide span
-  near the capture's edge may slide to stay inside it.) Clicking a signal with RIT on
-  sets the RIT to it and leaves the transmit frequency alone. The audio for Listen
-  and TCI follows the RIT. TCI clients still see RIT as off.
-- Band and mode are drop-down lists beside the frequency. Choosing a band returns to
-  the last frequency used on it, or to its FT8 frequency (160 m to 6 m). Modes: LSB,
-  USB, CW, AM, DIGI, CWR.
+  digit). Every place down to 1 Hz can be tuned. "Go to" takes kHz or MHz, and a
+  click on the panadapter tunes to a signal.
+- RIT: the box switches it on and off and the display shows the offset in Hz.
+  - and + (or the mouse wheel over the offset) move it by the RIT step (1 Hz,
+  10 Hz, 100 Hz, 500 Hz or 1 kHz, the radio's `RR` setting); "Clear" sets it to
+  zero and RIT off (`RC`). The offset reaches 9999 Hz either way. The panel reads
+  it from the radio's `IF` reply. The radio's "CAT RU and RD" setting makes `RU`
+  and `RD` either set the offset or move it; the panel finds out which the first
+  time you change the RIT, with two 1 Hz steps. If it cannot read `IF` it says so
+  and leaves RIT alone. The panadapter stays centered on the dial, where you
+  transmit: the amber line and the frequency labels do not move, and a green line
+  marked RX shows the receive frequency with the passband band around it. Clicking
+  a signal with RIT on sets the RIT to it and leaves the transmit frequency alone.
+  The audio for Listen and TCI follows the RIT. TCI clients see RIT as off.
+- Choosing a band returns to the last frequency used on it, or to its FT8
+  frequency (160 m to 6 m). Modes: LSB, USB, CW, AM, DIGI, CWR.
 - In CW and CWR the keyer speed (- and +, `KS`, 5 to 60 WPM, the panel's own limit),
   the keyer mode (a drop-down: Iambic A, Iambic B, Ultimatic or Straight, the radio's
-  `CW Keyer` menu row, set with `MM` and `MU`; built and tested on a fake radio only,
-  not yet tried on the QMX+) and a "CW filter..." button appear. The button opens the filter map: a dot for each
+  `CW Keyer` menu row, set with `MM` and `MU`) and a "CW filter..." button appear. The button opens the filter map: a dot for each
   of the QMX+'s 54 CW filters (passband down, center across; the table is in the design
   study). Click a dot and the window closes. The panel sets the CW passband and then
   the CW center through the radio's `MM` menu command and applies them with `MU`.
@@ -61,25 +59,21 @@ the PC speakers work on a QMX+.
   (the radio's `TB` command; the panel reads it about every cycle while receiving, since
   the radio's buffer holds 40 characters and drops more). The box keeps the newest 600
   characters; Clear empties it. The radio's own decoder must be on (the CW Decoder row
-  in its CW menu); the panel does not change it. Built and tested on a fake radio only,
-  not yet tried on the QMX+.
+  in its CW menu); the panel does not change it.
 - I/Q panadapter: spectrum over waterfall from the radio's I/Q stream, on whenever
-  the radio is connected (untick "I/Q panadapter" to stop it). The panel sends
-  `Q9 1;` to switch the radio's USB audio to I/Q (the headphones keep their normal
-  audio) and puts the old setting back when you leave the tab or close the window.
-  The picture is as wide as the window. The span buttons show +-2 kHz, +-5 kHz,
-  +-12 kHz (default) or "Full" (36 kHz below the dial to 12 kHz above) around the amber
-  line, with finer detail in the narrow spans (2.9 Hz per bin at 2 kHz, 5.9 Hz at
-  5 kHz, 11.7 Hz otherwise). The amber line is where a signal on the dial frequency
-  appears: the center of the view, in every mode, so signals stay put when the mode
-  changes (in CW the radio puts a signal on the dial at the CW offset above it, and the
-  view follows). The Full view cannot be centered (the capture reaches 36 kHz below the
-  dial but only 12 kHz above) and in CW the 12 kHz view keeps the dial's place, so the
-  line sits right of center there. The lighter band is the receive passband. Click a
-  signal to tune to it. This needs the `sounddevice` package and the QMX recording
-  device at 2 channels, 48000 Hz.
-- Listen (from I/Q): tick "Listen" to hear the receive audio on a PC sound device
-  (speakers or headphones; the list leaves out the QMX itself). qmx_panel makes the
+  the radio is connected. The panel sends `Q9 1;` to switch the radio's USB audio to
+  I/Q (the headphones keep their normal audio) and puts the old setting back when
+  you open the Terminal tab or close the window. The span buttons set the width of
+  the whole picture: 5, 10 (default) or 24 kHz, with finer detail in the narrower
+  ones. The amber line is where a signal on the dial frequency appears: the center
+  of the view, in every mode. The orange **Peak** line holds each signal's peak and
+  falls quickly (about 30 dB a second); untick Peak to hide it. The radio's I/Q
+  reaches 12 kHz above the receive frequency, so the 24 kHz view leaves a narrow
+  empty strip at the right edge in CW or with negative RIT. The lighter band is the
+  receive passband. Click a signal to tune to it. This needs the `sounddevice`
+  package and the QMX recording device at 2 channels, 48000 Hz.
+- Listen (from I/Q): tick "Listen" to hear the receive audio on the PC sound device
+  chosen on the Extensions tab (the PC's default output until you choose). qmx_panel makes the
   audio from the I/Q stream itself: USB, LSB, CW, CWR, AM or DIGI as the radio's mode
   says, with a filter that follows the radio's own width (`FW`) and, in CW, its CW
   center. In DIGI the audio is always 300 to 3000 Hz, which suits FT8. AGC is on by
@@ -87,22 +81,35 @@ the PC speakers work on a QMX+.
   only; with AGC off it is a fixed gain for the speakers and for TCI audio alike. The
   audio is muted while the radio transmits. The radio's own headphone audio keeps
   playing, so turn one of them down. This is also the audio TCI clients receive.
-- The Radio tab is greyed out until it is finished; start with `--radio-tab` to use it.
-  The Terminal tab stays.
-- "Allow transmit" must be ticked before the TX button works. Leaving the tab,
-  closing the window or unticking it sends RX.
-- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX`, `RX`, `MU`, `Q9 0;`, `Q9 1;`, the RIT commands `RT`, `RC`, `RR`, `RU` and `RD`, and `MM` sets of the CW passband and CW center.
-- The Panel tab holds the serial port only while it is shown. Choosing the
-  Terminal or Radio tab releases the port so they can use it.
+- "Allow transmit" must be ticked before the TX button works. Opening the Terminal
+  tab, closing the window or unticking it sends RX.
+- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX`, `RX`, `MU`, `Q9 0;`, `Q9 1;`, the RIT commands `RT`, `RC`, `RR`, `RU` and `RD`, `PS0` (the Pwr button) and `MM` sets of the CW passband, CW center and keyer mode.
+- Opening the Terminal tab releases the serial port for it; the panel takes it
+  back when you leave.
+
+## Extensions tab
+
+Settings are saved in `.qmx_panel\settings.json` in your home folder.
+
+- **Windows sound:** choose the I/Q input, the transmit audio output and the Listen
+  output. The first two find the QMX by themselves ("Automatic"). With "Restore
+  these devices at startup" the choices come back by device name; if a saved device
+  is missing the panel says so and uses the default.
+- **QMX volume:** "Save this level" keeps the QMX's Windows playback volume (keep it
+  at 100% to transmit). With "Restore the QMX volume level at startup" the panel
+  checks it at start and, if it differs or is muted, puts it back and says so. Only
+  playback devices with QMX in their name are read or changed. This uses the
+  `pycaw` package.
+- **TCI server:** run it or not, address, port, and "Auto TX audio level".
 
 ## TCI control
 
-The Panel tab runs a TCI server (Expert Electronics' Transceiver Control
-Interface) so that Log4OM, WSJT-X Improved and JTDX can read and set the
-frequency and mode and key the transmitter. Nothing to switch on: it starts with
-the program on `127.0.0.1:50001`, this computer only. `--tci-port N` changes the
-port (0 turns TCI off); `--tci-bind ADDRESS` changes where it listens (there is no
-password, so use a trusted network only).
+A TCI server (Expert Electronics' Transceiver Control Interface) lets Log4OM,
+WSJT-X Improved and JTDX read and set the frequency and mode and key the
+transmitter. It starts with the program on `127.0.0.1:50001`, this computer only.
+The Extensions tab changes it; `--tci-port N` and `--tci-bind ADDRESS` change it
+for one run (port 0 turns TCI off). There is no password, so use a trusted network
+only.
 
 - **Audio:** turn on "Use TCI audio" in the client. The panel switches the radio
   into I/Q mode when a client starts audio, demodulates it with the Panadapter's
@@ -110,7 +117,7 @@ password, so use a trusted network only).
   the client (the client may ask for 8, 12 or 24 kHz, 1 or 2 channels, int16/24/32
   or float32). The client's transmit audio goes to the QMX's USB sound input at
   full scale. The radio's own power setting sets the power.
-- **Auto TX audio level** (next to the TX button, on by default): the QMX+ in DIGI
+- **Auto TX audio level** (Extensions tab, on by default): the QMX+ in DIGI
   keys its amplifier only when the audio peaks above about 80% of full scale. This
   scales the client's audio so its peaks sit near full scale. Untick it to send the
   client's level unchanged.
@@ -129,7 +136,7 @@ password, so use a trusted network only).
 - **If you get 0 W:** the console shows `TX audio: N frames ..., client peak ...,
   sent to the radio peak ...` after each transmission. Sent to the radio about 0.98
   means the panel sent full-scale audio; then check the Windows volume above. The
-  TX button on the Panel tab only keys the radio and sends no audio, so in DIGI it
+  TX button on the Radio tab only keys the radio and sends no audio, so in DIGI it
   gives 0 W by itself. Use Tune in WSJT-X to test.
 - **Not in audio mode:** with TCI audio on, the radio stays in I/Q mode, so the
   panadapter is available. Its headphone audio stays normal.
@@ -138,15 +145,14 @@ password, so use a trusted network only).
   Mode Data/Pkt (the program then selects DIGU, which is the QMX's DIGI mode).
 - **Log4OM:** its TCI radio interface, host `127.0.0.1`, port 50001.
 - **Transmit** from a client works only while "Allow transmit" is ticked on the
-  Panel tab; otherwise the client is told `trx:0,false;`. When the client that
+  Radio tab; otherwise the client is told `trx:0,false;`. When the client that
   keyed the transmitter disconnects, the panel unkeys.
-- **The Panel tab must be showing.** TCI needs the serial port, which the Panel
-  tab holds only while it is shown. With the Terminal or Radio tab open, clients
+- **The Terminal tab pauses TCI.** It needs the serial port. Meanwhile clients
   stay connected, see the last values, and cannot change anything.
 - **What it offers:** frequency (`vfo`, `dds`), mode (`modulation`: USB, LSB, CW,
   CWR, AM, DIGU), PTT (`trx`), keyer speed. Split, RIT, XIT and drive read as off or
   100, since the QMX+ has no CAT equivalent. Up to 4 clients at once.
-- The panel line "TCI on ..." under the Panel tab shows the clients and the last
+- The panel line "TCI on ..." on the Radio and Extensions tabs shows the clients and the last
   event, for example a refused transmit.
 - To check the server from another program, run maxibitx's
   `tools/tci_client.py --host 127.0.0.1` against it.
@@ -172,7 +178,7 @@ the cause.
 5. **Other programs:** close anything else using the QMX sound card. The panel uses
    its input for I/Q and its output for transmit audio, and WSJT-X must use TCI
    audio, not the QMX sound card directly.
-6. **WSJT-X:** "Use TCI audio" on; Tune is the easy transmit test. The Panel tab's TX
+6. **WSJT-X:** "Use TCI audio" on; Tune is the easy transmit test. The Radio tab's TX
    button keys the radio without sending audio, so in DIGI it gives 0 W by itself.
 7. **No receive audio:** check that the panadapter's I/Q is on (the panel switches
    it on when a client starts audio), that AGC is on or the volume slider is raised,
@@ -181,24 +187,19 @@ the cause.
 What worked on the author's PC: playback volume 100%, 2 channel 48000 Hz, transmit
 audio through DirectSound, WSJT-X on TCI audio.
 
-## Settings window
+## Terminal tab
 
-    py -m qmx_panel            (or: py -m qmx_panel --port COM3)
-
-- Terminal tab: Open puts the radio into terminal mode (CAT stops working
-  on that port until you Close). Arrow keys move, Enter selects, Ctrl-Q goes
-  back one level, Backspace and typing edit values. Closing, leaving the tab,
-  closing the window and 2 minutes without a key all leave the terminal and
-  restore the frequency, mode and I/Q setting.
-- Safety: Enter on rows that transmit (sweeps, PA mod, SSB Cal, ADC I/Q,
-  Beacon) and the `t`/`p` keys on the Diagnostics screen are refused. Use a
-  dummy load for any radio test you run yourself.
+- Open puts the radio into terminal mode (CAT stops working on that port until you
+  Close). Arrow keys move, Enter selects, Ctrl-Q goes back one level, Backspace and
+  typing edit values. Closing, leaving the tab, closing the window and 2 minutes
+  without a key all leave the terminal and restore the frequency, mode and I/Q
+  setting.
+- Safety: Enter on rows that transmit (sweeps, PA mod, SSB Cal, ADC I/Q, Beacon)
+  and the `t`/`p` keys on the Diagnostics screen are refused. Use a dummy load for
+  any radio test you run yourself.
 - The look (colours, fonts, ttk "clam" style) comes from `qmx_panel/theme.py`,
-  copied from maxibitx's rigctl_panel. The rounded custom widgets were not
-  ported.
-- Checked on a real QMX+ (firmware 1_04_010): the Terminal tab and reading the
-  Configuration menus into the Radio tab. Editing from the Radio tab is tested
-  against a simulated radio and a capture of a real edit, not yet on the radio.
+  copied from maxibitx's rigctl_panel.
+- Checked on a real QMX+ (firmware 1_04_010).
 - Run the tests with `py -m unittest discover -s tests`. The plan is in
 [the design study](design_studies/qmx_panel_design_study.md).
 
@@ -244,27 +245,6 @@ audio through DirectSound, WSJT-X on TCI audio.
 
 The script puts the frequency, mode and I/Q setting back when it ends. It
 writes `qmx_bench_log.txt` and `iq_capture.wav` to the current folder.
-
-## Terminal and Radio tabs
-
-- **Terminal:** the radio's own terminal menus. Use it to read and change any
-  setting. CAT pauses while it is open.
-- **Radio:** the menus as a collapsible outline. "Read from radio" reads the
-  tree (about a minute or two) and keeps it for the next start. Reading never
-  changes a value and never enters Hardware tests, Factory reset, Update
-  firmware or rows that look like actions.
-  To change a value, double-click it and type the new one (a list value as the
-  radio shows it, a number in the row's own steps). The panel steps the value
-  with the arrow keys, reads it back from the radio and shows what the radio
-  holds. Protection, Band config., CAT and serial settings, TCXO and other
-  protected rows are read-only here; use the Terminal tab for those. Close the
-  Terminal tab first.
-
-If a read fails, the screens it saw are in `.qmx_panel\last_read` in your home
-folder. The same read can be run from a prompt, and saves its screens to a new
-folder in the current one:
-
-    py tools\qmx_term_capture.py --port COM3
 
 Tests (no radio needed): `py -m unittest discover -s tests`
 
