@@ -22,13 +22,19 @@ MODES = {1: "LSB", 2: "USB", 3: "CW", 5: "AM", 6: "DIGI", 7: "CWR"}
 WPM_MIN, WPM_MAX = 5, 60          # the panel offers these; the radio's own limits are not documented
 KEYER_MODES = ("IAMBIC A", "IAMBIC B", "Ultimatic", "Straight")
 # The MM commands set only the CW passband, CW center and Keyer mode; MU applies them.
-ALLOWED = re.compile(r"(FA\d{11}|MD[123567]|KS\d{3}|BU|BD|TX|RX|MU|Q9 [01]|PS0"
+ALLOWED = re.compile(r"(F[AB]\d{11}|FR[012]|MD[123567]|KS\d{3}|BU|BD|TX|RX|MU|Q9 [01]|PS0"
                      r"|RT[01]|RC|RR[45678]|R[UD]\d{3,4}"                      # RIT: on/off, clear, step, offset
                      r"|MMCW\|CW passband=(?:50|100|150|200|250|300|400|500)"
                      r"|MMCW\|CW center=\d{3}"
                      r"|MMCW\|CW Keyer\|Keyer mode=(?:IAMBIC A|IAMBIC B|Ultimatic|Straight));")                             # used with fullmatch
 
 _FA = re.compile(r"^FA(\d{11});$")
+_FB = re.compile(r"^FB(\d{11});$")
+_FR = re.compile(r"^FR([012]);$")
+_SP = re.compile(r"^SP([01]);$")
+# The radio's VFO modes, as FR sets them: VFO A, VFO B, and split (receive on A,
+# transmit on B).
+VFO_MODES = {"A": 0, "B": 1, "S": 2}
 _MD = re.compile(r"^MD(\d);$")
 _TQ = re.compile(r"^TQ([01]);$")
 _SM = re.compile(r"^SM(-?\d+);$")
@@ -55,7 +61,10 @@ MISSES_BEFORE_RECONNECT = 5
 class Status:
     connected: bool = False
     message: str = "starting"
-    freq: Optional[int] = None
+    freq: Optional[int] = None          # the receive VFO's frequency (the dial)
+    vfo_a: Optional[int] = None
+    vfo_b: Optional[int] = None
+    vfo: Optional[str] = None           # "A", "B" or "S" (split), from SP and FR
     mode: Optional[int] = None
     tx: Optional[bool] = None
     sm: Optional[int] = None            # the radio's SM reply, as a number
@@ -89,7 +98,9 @@ class RadioLink:
         self._lock = threading.Lock()
         self._status = Status()
         self._queue = []
-        self._pending_fa = None
+        self._pending_freq = {}              # "A", "B" or None (receive VFO) -> Hz
+        self._vfo_ops = []                   # copies and swaps to do
+        self._vfo = "A"                      # the VFO mode last sent or read
         self._pending_rit = None             # a RIT offset to set, Hz
         self._rit_relative = None            # RU and RD move the offset (True) or set it (False); not yet known (None)
         self._filter_due = True              # read the CW filter and I/Q mode at the next poll
@@ -143,12 +154,37 @@ class RadioLink:
             self._queue.append(cmd)
 
     def set_frequency(self, hz):
-        """Latest request wins: a fast tuning wheel does not build a queue."""
+        """Tune the receive VFO (B in VFO B mode, otherwise A)."""
+        self.set_vfo_frequency(None, hz)
+
+    def set_vfo_frequency(self, vfo, hz):
+        """Tune VFO "A" or "B" (None: the receive VFO). Latest request wins: a
+        fast tuning wheel does not build a queue."""
         hz = int(hz)
         if not MIN_HZ <= hz <= MAX_HZ:
             raise ValueError(f"{hz} Hz is outside the range the panel tunes")
+        if vfo not in (None, "A", "B"):
+            raise ValueError(f"there is no VFO {vfo!r}")
         with self._lock:
-            self._pending_fa = hz
+            self._pending_freq[vfo] = hz
+
+    def set_vfo(self, vfo):
+        """VFO mode "A", "B" or "S" (split)."""
+        if vfo not in VFO_MODES:
+            raise ValueError(f"there is no VFO mode {vfo!r}")
+        self.send(f"FR{VFO_MODES[vfo]};")
+        self._filter_due = True
+
+    def copy_vfo(self, source):
+        """Copy VFO source ("A" or "B") to the other one."""
+        if source not in ("A", "B"):
+            raise ValueError(f"there is no VFO {source!r}")
+        with self._lock:
+            self._vfo_ops.append(source)
+
+    def swap_vfos(self):
+        with self._lock:
+            self._vfo_ops.append("swap")
 
     def set_mode(self, code):
         if code not in MODES:
@@ -384,16 +420,41 @@ class RadioLink:
             return
         self._rit_cmd(cat, f"R{'U' if amount >= 0 else 'D'}{abs(amount):03d};")
 
+    def _vfo_op(self, cat, op):
+        """A copy or swap, from the frequencies the radio has now."""
+        a = _num(_FA, self._ask(cat, "FA;"))
+        b = _num(_FB, self._ask(cat, "FB;"))
+        if a is None or b is None:
+            self._set_status(message="the radio did not give both VFO frequencies")
+            return
+        writes = {"A": (("B", a),), "B": (("A", b),), "swap": (("A", b), ("B", a))}[op]
+        for vfo, hz in writes:
+            self._sent(cat, f"F{vfo}{int(hz):011d};")
+            time.sleep(0.03)
+
+    def _read_vfo(self, cat):
+        """"S" if split is on, else the VFO used for receive."""
+        if _num(_SP, self._ask(cat, "SP;")) == 1:
+            return "S"
+        fr = _num(_FR, self._ask(cat, "FR;"))
+        return None if fr is None else {1: "B", 2: "S"}.get(int(fr), "A")
+
     def _service(self, cat):
         with self._lock:
             queue, self._queue = self._queue, []
-            fa, self._pending_fa = self._pending_fa, None
+            freqs, self._pending_freq = self._pending_freq, {}
+            ops, self._vfo_ops = self._vfo_ops, []
         for cmd in queue:
             self._sent(cat, cmd)
+            if cmd.startswith("FR"):
+                self._vfo = next(k for k, v in VFO_MODES.items() if f"FR{v};" == cmd)
             time.sleep(0.03)
-        if fa is not None:
-            self._sent(cat, f"FA{fa:011d};")
+        for vfo, hz in freqs.items():
+            vfo = vfo or ("B" if self._vfo == "B" else "A")
+            self._sent(cat, f"F{vfo}{hz:011d};")
             time.sleep(0.03)
+        for op in ops:
+            self._vfo_op(cat, op)
         with self._lock:
             rit, self._pending_rit = self._pending_rit, None
         if rit is not None:
@@ -418,6 +479,8 @@ class RadioLink:
         misses = 0
         freq = _num(_FA, self._ask(cat, "FA;"))
         misses += freq is None
+        fb = _num(_FB, self._ask(cat, "FB;"))
+        vfo = self._read_vfo(cat)
         mode = _num(_MD, self._ask(cat, "MD;"))
         tq = _num(_TQ, self._ask(cat, "TQ;"))
         sm_raw = self._ask(cat, "SM;") or ""
@@ -437,7 +500,14 @@ class RadioLink:
         self._misses = 0
         if tq == 0 and mode in (3, 7):
             self._read_decoded(cat)
-        self._set_status(freq=int(freq), mode=None if mode is None else int(mode),
+        with self._lock:
+            pending = any(c.startswith("FR") for c in self._queue)
+        if vfo is not None and not pending:
+            self._vfo = vfo
+        vfo_a, vfo_b = int(freq), None if fb is None else int(fb)
+        self._set_status(vfo_a=vfo_a, vfo_b=vfo_b, vfo=vfo,
+                         freq=vfo_b if vfo == "B" and vfo_b is not None else vfo_a,
+                         mode=None if mode is None else int(mode),
                          tx=None if tq is None else bool(tq), sm=_num(_SM, sm_raw),
                          sm_raw=sm_raw, power_w=power, swr=swr, connected=True,
                          wpm=None if wpm is None else int(wpm),

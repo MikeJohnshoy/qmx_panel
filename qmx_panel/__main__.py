@@ -127,15 +127,31 @@ def main():
         ext.tci_var.set(panel.tci.describe() if panel.tci else panel.tci_var.get())
         win.after(1000, show_tci)
 
+    volume = {"connected": False, "tries": 0}
+
+    def watch_volume():
+        """Check the QMX's Windows volume each time the radio connects. Its sound
+        device can appear a little after its serial port, so try a few times."""
+        connected = link.status().connected
+        if connected and not volume["connected"]:
+            volume["tries"] = 10
+        volume["connected"] = connected
+        if connected and volume["tries"]:
+            done, told = ext.restore_saved_volume()
+            volume["tries"] = 0 if done else volume["tries"] - 1
+            if told and not volume["tries"]:
+                ext.note(told)
+                panel.note(told)
+        win.after(1000, watch_volume)
+
     def at_start():
         told = missing_devices(settings, ext.load_devices())
-        told.append(ext.restore_at_start())
-        told = [t for t in told if t]
         if told:
             ext.note("\n".join(told))
             panel.note("; ".join(told))
         tab_changed(None)
         show_tci()
+        watch_volume()
     win.after(200, at_start)
     win.mainloop()
 

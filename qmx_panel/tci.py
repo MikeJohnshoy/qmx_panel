@@ -107,7 +107,7 @@ class TciCore:
         self.log = log
         self.audio = audio                   # a TciAudio, or None for no audio
         self._lock = threading.RLock()
-        self.good = {"freq": None, "mode": None, "tx": False, "wpm": None}
+        self.good = {"freq": None, "mode": None, "tx": False, "wpm": None, "split": False, "txfreq": None}
         self.expect = {}                     # key -> (value, deadline)
         self.published = {}
         self.tx_client = None                # who keyed the transmitter
@@ -118,7 +118,9 @@ class TciCore:
         with self._lock:
             st = self.link.status()
             now = time.monotonic()
-            seen = {"freq": st.freq, "mode": st.mode, "tx": st.tx, "wpm": st.wpm}
+            split = None if st.vfo is None else st.vfo == "S"
+            seen = {"freq": st.freq, "mode": st.mode, "tx": st.tx, "wpm": st.wpm,
+                    "split": split, "txfreq": st.vfo_b if split else st.freq}
             for k, v in seen.items():
                 if v is not None:
                     self.good[k] = v
@@ -145,6 +147,10 @@ class TciCore:
     def _msgs(self, key, v):
         if key == "freq":
             return self._freq_msgs(v["freq"])
+        if key == "split":
+            return [f"split_enable:0,{tf(v['split'])};", f"vfo:0,1,{self._channel_b(v)};"]
+        if key == "txfreq":
+            return [f"vfo:0,1,{v['txfreq']};"] if v["split"] else []
         if key == "mode":
             return [f"modulation:0,{MODE_NAMES.get(v['mode'], 'usb')};"]
         if key == "tx":
@@ -152,6 +158,11 @@ class TciCore:
         if key == "wpm":
             return [f"cw_keyer_speed:{v['wpm']};", f"cw_macros_speed:{v['wpm']};"]
         return []
+
+    @staticmethod
+    def _channel_b(v):
+        """What TCI's channel B reads: the transmit frequency in split, else the dial."""
+        return v["txfreq"] if v["split"] and v["txfreq"] is not None else v["freq"]
 
     def init_burst(self):
         with self._lock:
@@ -170,10 +181,10 @@ class TciCore:
                    "if_limits:-48000,48000;", f"modulations_list:{modes};",
                    "audio_samplerate:48000;", "if:0,0,0;"]
             out += self._freq_msgs(v["freq"])
-            out += [f"vfo:0,1,{v['freq']};", f"modulation:0,{MODE_NAMES.get(v['mode'], 'usb')};",
+            out += [f"vfo:0,1,{self._channel_b(v)};", f"modulation:0,{MODE_NAMES.get(v['mode'], 'usb')};",
                     "rx_enable:0,true;", "tx_enable:0,true;", f"trx:0,{tf(v['tx'])};",
                     "tune:0,false;", "drive:0,100;", "tune_drive:0,100;",
-                    "split_enable:0,false;", "rit_enable:0,false;", "rit_offset:0,0;",
+                    f"split_enable:0,{tf(v['split'])};", "rit_enable:0,false;", "rit_offset:0,0;",
                     "xit_enable:0,false;", "xit_offset:0,0;",
                     f"cw_macros_speed:{v['wpm']};", f"cw_keyer_speed:{v['wpm']};",
                     "start;", "ready;"]
@@ -184,7 +195,7 @@ class TciCore:
         with self._lock:
             v = self.view()
             out = []
-            for key in ("freq", "mode", "tx", "wpm"):
+            for key in ("freq", "mode", "tx", "wpm", "split", "txfreq"):
                 if v[key] is not None and v[key] != self.published.get(key):
                     out += self._msgs(key, v)
                     self.published[key] = v[key]
@@ -231,11 +242,13 @@ class TciCore:
         elif name in ("drive", "tune_drive") and self._trx0(a):
             (everyone if len(a) >= 2 and name == "drive" else mine).append(f"{name}:0,100;")
         elif name == "split_enable":
+            # Split is set on the radio or the panel; a client is told what it is.
+            split = tf(self.view()["split"])
             bare = len(a) == 1 and parse_bool(a[0]) is not None
             if bare or (len(a) >= 2 and self._trx0(a)):
-                everyone.append("split_enable:0,false;")
+                everyone.append(f"split_enable:0,{split};")
             elif not a or self._trx0(a):
-                mine.append("split_enable:0,false;")
+                mine.append(f"split_enable:0,{split};")
         elif name in ("rit_enable", "xit_enable") and self._trx0(a):
             (everyone if len(a) >= 2 else mine).append(f"{name}:0,false;")
         elif name in ("rit_offset", "xit_offset") and self._trx0(a):
@@ -278,14 +291,15 @@ class TciCore:
         channel = parse_int(a[1]) if len(a) >= 2 else None
         if channel is None:
             return
-        if len(a) >= 3:                       # a set; channel B reads as A and cannot be set
+        read_now = self._channel_b(self.view()) if channel == 1 else hz_now
+        if len(a) >= 3:                       # a set; channel B cannot be set
             if channel == 0:
                 self._apply_frequency(parse_int(a[2]))
                 self._echo("freq", mine, everyone, True)
             elif hz_now is not None:
-                mine.append(f"vfo:0,{channel},{hz_now};")
+                mine.append(f"vfo:0,{channel},{read_now};")
         elif hz_now is not None:
-            mine.append(f"vfo:0,{channel},{hz_now};")
+            mine.append(f"vfo:0,{channel},{read_now};")
 
     def _cmd_mode(self, a, mine, everyone):
         if len(a) >= 2:

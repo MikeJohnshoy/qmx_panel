@@ -170,17 +170,18 @@ class ExtensionsView(ttk.Frame):
         self.show_volume()
         self.note(f"saved: the QMX volume is {now}%")
 
-    def restore_at_start(self):
-        """Put the saved volume back if asked to. Returns what to tell the user."""
-        told = ""
+    def restore_saved_volume(self):
+        """Put the saved volume back if asked to. Returns (done, what to tell the
+        user); done is False when it is worth trying again."""
+        done, told = True, ""
         saved = self.settings["qmx_volume"]
         if saved is not None and self.settings["restore_volume"]:
             try:
                 told = winvolume.restore(saved)
             except winvolume.VolumeError as e:
-                told = str(e)
+                done, told = False, str(e)
         self.show_volume()
-        return told
+        return done, told
 
     def open_sound_settings(self):
         if sys.platform != "win32":

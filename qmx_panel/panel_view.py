@@ -36,8 +36,9 @@ class PanelView(ttk.Frame):
         self.msg_var = tk.StringVar()
         self.note_until = 0.0
         self.last_in_band = {}               # band name -> last frequency used there
-        self.freq = None                     # the radio's frequency as last read
-        self.target = None                   # a requested frequency the radio has not shown yet
+        self.freq = None                     # the receive VFO's frequency as last read
+        self.targets = {}                    # "A"/"B" -> (Hz, deadline): a request the radio has not shown yet
+        self.vfo_target = None               # ("A", "B" or "S", deadline), likewise
         mono = theme.pick_family(theme.MONO_FAMILIES, "TkFixedFont")
 
         top = ttk.Frame(self)
@@ -54,8 +55,56 @@ class PanelView(ttk.Frame):
                                      state="readonly", width=7, font=(mono, 16, "bold"))
         self.mode_box.pack(anchor="w", pady=(6, 0))
         self.mode_box.bind("<<ComboboxSelected>>", self._mode_chosen)
-        self.freq_disp = FreqDisplay(top, self.digit_tune, font=(mono, 54, "bold"))
-        self.freq_disp.pack(side="left", padx=14, anchor="n")
+        middle = ttk.Frame(top)
+        middle.pack(side="left", padx=14, anchor="n")
+        self.vfo_disp, self.vfo_name, self.vfo_use = {}, {}, {}
+        for r, name in enumerate("AB"):
+            head = ttk.Frame(middle)
+            head.grid(row=r, column=0, sticky="nw", pady=(0 if r == 0 else 3, 0), padx=(0, 6))
+            self.vfo_name[name] = ttk.Label(head, text=f"VFO {name}", font=(mono, 11, "bold"))
+            self.vfo_name[name].pack(anchor="e")
+            self.vfo_use[name] = ttk.Label(head, text="", style="Muted.TLabel", font=(mono, 11))
+            self.vfo_use[name].pack(anchor="e")
+            disp = FreqDisplay(middle, lambda place, d, v=name: self.digit_tune(v, place, d), font=(mono, 48, "bold"))
+            disp.grid(row=r, column=1, sticky="w", pady=(0 if r == 0 else 3, 0))
+            self.vfo_disp[name] = disp
+
+        keys = ttk.Frame(middle)
+        keys.grid(row=0, column=2, sticky="w", padx=(12, 0))
+        self.vfo_btns = {}
+        for c, (key, text) in enumerate((("A", "VFO A"), ("B", "VFO B"), ("S", "Split"))):
+            b = ttk.Button(keys, text=text, width=7, command=lambda v=key: self.choose_vfo(v))
+            b.grid(row=0, column=c, padx=2, pady=(0, 4), sticky="ew")
+            self.vfo_btns[key] = b
+        for c, (text, action) in enumerate((("A to B", lambda: self.link.copy_vfo("A")),
+                                            ("B to A", lambda: self.link.copy_vfo("B")),
+                                            ("Swap", self.link.swap_vfos))):
+            ttk.Button(keys, text=text, width=7, command=action).grid(row=1, column=c, padx=2, sticky="ew")
+
+        rit = ttk.Frame(middle)
+        rit.grid(row=1, column=2, sticky="w", padx=(12, 0))
+        self.rit_var = tk.BooleanVar(value=False)
+        self.rit_check = ttk.Checkbutton(rit, text="RIT", variable=self.rit_var, command=self._rit_toggled)
+        self.rit_check.pack(side="left")
+        self.rit_lbl = tk.Label(rit, text="-", font=(mono, 18, "bold"), width=8, anchor="e",
+                                bg=theme.INSET, fg=theme.DIM, padx=6)
+        self.rit_lbl.pack(side="left", padx=(8, 6))
+        for wheel, direction in (("<Button-4>", 1), ("<Button-5>", -1)):
+            self.rit_lbl.bind(wheel, lambda _e, d=direction: self.rit_step(d))
+        self.rit_lbl.bind("<MouseWheel>", lambda e: self.rit_step(1 if e.delta > 0 else -1))
+        minus = ttk.Button(rit, text="-", width=3, command=lambda: self.rit_step(-1))
+        minus.pack(side="left", padx=2)
+        plus = ttk.Button(rit, text="+", width=3, command=lambda: self.rit_step(1))
+        plus.pack(side="left", padx=2)
+        clear = ttk.Button(rit, text="Clear", width=5, command=self.link.clear_rit)
+        clear.pack(side="left", padx=(4, 2))
+        self.rit_step_var = tk.StringVar(value="100 Hz")
+        self.rit_step_box = ttk.Combobox(rit, textvariable=self.rit_step_var, state="readonly", width=7,
+                                         values=[_step_text(h) for h in RIT_STEPS.values()])
+        self.rit_step_box.pack(side="left", padx=(4, 0))
+        self.rit_step_box.bind("<<ComboboxSelected>>", self._rit_step_chosen)
+        self.rit_buttons = (self.rit_check, minus, plus, clear)
+        self.rit_target = None                   # (offset, deadline): a RIT request the radio has not shown yet
 
         power = ttk.Frame(top)
         power.pack(side="right", anchor="n")
@@ -66,27 +115,6 @@ class PanelView(ttk.Frame):
         self.state_lbl = tk.Label(power, text="", font=(mono, 18, "bold"), width=6,
                                   bg=theme.GROUND, fg=theme.MUTED)
         self.state_lbl.pack(pady=(6, 0))
-
-        rit = ttk.Frame(self)
-        rit.pack(fill="x", padx=12, pady=(2, 4))
-        self.rit_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(rit, text="RIT", variable=self.rit_var, command=self._rit_toggled).pack(side="left")
-        self.rit_lbl = tk.Label(rit, text="-", font=(mono, 18, "bold"), width=9, anchor="e",
-                                bg=theme.INSET, fg=theme.DIM, padx=8)
-        self.rit_lbl.pack(side="left", padx=(8, 6))
-        for wheel, direction in (("<Button-4>", 1), ("<Button-5>", -1)):
-            self.rit_lbl.bind(wheel, lambda _e, d=direction: self.rit_step(d))
-        self.rit_lbl.bind("<MouseWheel>", lambda e: self.rit_step(1 if e.delta > 0 else -1))
-        ttk.Button(rit, text="-", width=3, command=lambda: self.rit_step(-1)).pack(side="left", padx=2)
-        ttk.Button(rit, text="+", width=3, command=lambda: self.rit_step(1)).pack(side="left", padx=2)
-        ttk.Button(rit, text="Clear", width=6, command=self.link.clear_rit).pack(side="left", padx=(6, 2))
-        ttk.Label(rit, text="step", style="Muted.TLabel").pack(side="left", padx=(8, 2))
-        self.rit_step_var = tk.StringVar(value="100 Hz")
-        self.rit_step_box = ttk.Combobox(rit, textvariable=self.rit_step_var, state="readonly", width=7,
-                                         values=[_step_text(h) for h in RIT_STEPS.values()])
-        self.rit_step_box.pack(side="left")
-        self.rit_step_box.bind("<<ComboboxSelected>>", self._rit_step_chosen)
-        self.rit_target = None                   # (offset, deadline): a RIT request the radio has not shown yet
 
         tune = ttk.Frame(self)
         tune.pack(fill="x", padx=12, pady=4)
@@ -175,21 +203,54 @@ class PanelView(ttk.Frame):
                                parent=self.winfo_toplevel()):
             self.power_off()
 
-    def _tune(self, hz):
+    @staticmethod
+    def _mark(button, on):
+        """Show a button as the chosen one by its style. (The 'pressed' state is
+        the button's own click state: setting it from a timer cancels clicks.)"""
+        want = "On.TButton" if on else "TButton"
+        if str(button.cget("style")) != want:
+            button.configure(style=want)
+
+    # ---- VFOs
+    def _vfo_now(self):
+        """"A", "B" or "S" as the panel shows it: a request not yet confirmed counts."""
+        if self.vfo_target and time.monotonic() < self.vfo_target[1]:
+            return self.vfo_target[0]
+        self.vfo_target = None
+        return self.link.status().vfo or "A"
+
+    def _rx_vfo(self):
+        return "B" if self._vfo_now() == "B" else "A"
+
+    def _shown(self, vfo):
+        """A VFO's frequency as the panel shows it, or None."""
+        if vfo in self.targets and time.monotonic() < self.targets[vfo][1]:
+            return self.targets[vfo][0]
+        self.targets.pop(vfo, None)
+        st = self.link.status()
+        return st.vfo_a if vfo == "A" else st.vfo_b
+
+    def choose_vfo(self, vfo):
+        self.link.set_vfo(vfo)
+        self.vfo_target = (vfo, time.monotonic() + 1.5)
+
+    def _tune(self, hz, vfo=None):
+        """Tune a VFO, by default the one being received on."""
+        vfo = vfo or self._rx_vfo()
         try:
-            self.link.set_frequency(hz)
+            self.link.set_vfo_frequency(vfo, hz)
         except ValueError as e:
             self.note(str(e))
             return
-        self.target = hz
-        self.freq_disp.set(hz)
+        self.targets[vfo] = (hz, time.monotonic() + 1.5)
+        self.vfo_disp[vfo].set(hz)
 
-    def digit_tune(self, place, direction):
-        """A digit of the frequency display was turned: tune by that digit's place value."""
-        base = self.target if self.target is not None else self.freq
+    def digit_tune(self, vfo, place, direction):
+        """A digit of a VFO's display was turned: tune by that digit's place value."""
+        base = self._shown(vfo)
         if base is None:
             return
-        self._tune(stepped(base, place, direction))
+        self._tune(stepped(base, place, direction), vfo)
 
     # ---- RIT
     def _rit_now(self):
@@ -210,7 +271,7 @@ class PanelView(ttk.Frame):
 
     def _rx_to(self, rx_hz):
         """Listen at this frequency: the RIT offset from the VFO (the VFO stays where it is)."""
-        base = self.target if self.target is not None else self.freq
+        base = self._shown(self._rx_vfo())
         if base is None:
             return
         offset = rx_hz - base
@@ -220,6 +281,8 @@ class PanelView(ttk.Frame):
         self._set_rit(offset)
 
     def rit_step(self, direction):
+        if self._vfo_now() == "S":
+            return                               # the radio ignores RIT in split
         offset, _on = self._rit_now()
         step = self.rit_step_hz
         self._set_rit(max(-RIT_MAX, min(RIT_MAX, offset + direction * step)))
@@ -379,26 +442,42 @@ class PanelView(ttk.Frame):
 
     def _show_rit(self, st):
         offset, on = self._rit_now()
+        split = self._vfo_now() == "S"
+        for w in self.rit_buttons:
+            w.state(["disabled"] if split else ["!disabled"])
+        self.rit_step_box.state(["disabled"] if split else ["!disabled", "readonly"])
         self.rit_lbl.config(text="-" if st.rit_hz is None else f"{offset:+d} Hz",
-                            fg=theme.RIT_GREEN if on else theme.DIM)
+                            fg=theme.RIT_GREEN if on and not split else theme.DIM)
         if self.rit_var.get() != on:
             self.rit_var.set(on)
         if st.rit_step is not None and _step_text(st.rit_step) != self.rit_step_var.get():
             self.rit_step_var.set(_step_text(st.rit_step))
 
+    def _show_vfos(self, st):
+        """Both VFOs; the one in use is bright, the unused one dim."""
+        if self.vfo_target and st.vfo == self.vfo_target[0]:
+            self.vfo_target = None
+        mode = self._vfo_now()
+        rx = self._rx_vfo()
+        tx = "B" if mode in ("B", "S") else "A"
+        for name, disp in self.vfo_disp.items():
+            read = st.vfo_a if name == "A" else st.vfo_b
+            if name in self.targets and self.targets[name][0] == read:
+                del self.targets[name]
+            disp.set(self._shown(name))
+            used = [t for t, v in (("RX", rx), ("TX", tx)) if v == name]
+            disp.set_dim(not used)
+            self.vfo_use[name].config(text=" ".join(used))
+        for key, b in self.vfo_btns.items():
+            self._mark(b, st.vfo is not None and key == mode)
+
     def refresh(self):
         st = self.link.status()
         band = band_of(st.freq) if st.freq else None
-        if st.freq is not None:
-            self.freq = st.freq
-            if self.target == st.freq:
-                self.target = None
-            if self.target is None:
-                self.freq_disp.set(st.freq)
-            if band:
-                self.last_in_band[band] = st.freq
-        else:
-            self.freq_disp.set(None)
+        self.freq = st.freq
+        if st.freq is not None and band:
+            self.last_in_band[band] = st.freq
+        self._show_vfos(st)
         self._show_rit(st)
         self._set_combo(self.band_var, self.band_box, f"{band} m" if band else "")
         self._set_combo(self.mode_var, self.mode_box, MODES.get(st.mode, ""))

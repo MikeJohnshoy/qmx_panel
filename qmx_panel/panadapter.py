@@ -236,7 +236,7 @@ class PanadapterView(ttk.Frame):
     # ---- mouse
     @staticmethod
     def _rit(st):
-        return st.rit_hz if st.rit_on and st.rit_hz else 0
+        return st.rit_hz if st.rit_on and st.rit_hz and st.vfo != "S" else 0   # no RIT in split
 
     def _axis_dial(self, x, st):
         axis = self.display.axis_at(x, st.mode, st.cw_offset)
@@ -247,7 +247,7 @@ class PanadapterView(ttk.Frame):
         if not self.on.get() or st.freq is None or e.y < LABEL_H:
             return
         hz = self._axis_dial(e.x, st)    # the frequency of the signal clicked
-        if st.rit_on and self.tune_rx is not None:
+        if st.rit_on and st.vfo != "S" and self.tune_rx is not None:
             self.tune_rx(hz)             # RIT on: listen to the signal, the transmit frequency stays
         else:
             self.tune(hz)
@@ -317,9 +317,21 @@ class PanadapterView(ttk.Frame):
                 c.create_text(x, 2, text=label, anchor="n", fill=theme.MUTED,
                               font=("TkDefaultFont", 8), tags="dyn")
         rit = self._rit(st)
+        split = st.vfo == "S" and st.vfo_b is not None
         x = self.display.dial_column(st.mode, st.cw_offset)
         if 0 <= x <= self.width:
-            c.create_line(x, LABEL_H, x, LABEL_H + TRACE_H + FALL_H, fill=theme.AMBER, tags="dyn")
+            # Amber marks the transmit frequency. In split that is VFO B, and the dial (VFO A) only receives.
+            color = theme.RIT_GREEN if split else theme.AMBER
+            c.create_line(x, LABEL_H, x, LABEL_H + TRACE_H + FALL_H, fill=color, tags="dyn")
+            if split and st.vfo_b != st.freq:
+                c.create_text(min(x + 4, self.width - 24), LABEL_H + 2, text="RX", anchor="nw",
+                              fill=color, font=("TkDefaultFont", 9, "bold"), tags="dyn")
+        if split:
+            x = self.display.rx_column(st.mode, st.cw_offset, st.vfo_b - st.freq)
+            if 0 <= x <= self.width:
+                c.create_line(x, LABEL_H, x, LABEL_H + TRACE_H + FALL_H, fill=theme.AMBER, tags="dyn")
+                c.create_text(min(x + 4, self.width - 24), LABEL_H + 16, text="TX", anchor="nw",
+                              fill=theme.AMBER, font=("TkDefaultFont", 9, "bold"), tags="dyn")
         if rit:
             x = self.display.rx_column(st.mode, st.cw_offset, rit)
             if 0 <= x <= self.width:
