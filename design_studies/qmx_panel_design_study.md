@@ -190,6 +190,12 @@ capture, `panadapter.py` the widget.
   radio's CW offset (`MMCW|CW offset;`). A click on a signal sets the dial so that
   signal lands on the marker; in USB, LSB, DIGI and AM it sets the dial to the
   clicked frequency (rounded to 10 Hz).
+- **SPOT** (a tick box; CW and CWR): the click's exact frequency comes from the last
+  1.5 s of I/Q (`spot.py`, the method of maxibitx's `cw_spot.c`): 0.5 s Hann
+  transforms averaged (2 Hz bins), the strongest within 100 to 250 Hz of the click,
+  at least 10 dB over the median, then a parabola through the peak. A stronger tone
+  just outside the window, or none, leaves a plain click. Tuned to 1 Hz. The audio
+  buffer restarts on a retune, a RIT change and transmit. Untried on the radio.
 - **Display:** the trace and waterfall share one image; the color scale follows the
   median level (noise floor), slowly. The waterfall restarts when the dial or the
   span changes. Peak level (dBFS) of the capture is shown, with a warning above
