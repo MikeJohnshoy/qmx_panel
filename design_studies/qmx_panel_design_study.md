@@ -1,6 +1,7 @@
 # qmx_panel: design study
 
-Status: 2026-12-29. Working on a QMX+ (firmware 1_04_010): the Terminal tab,
+Status: 2026-12-29. Working on a QMX+ (firmware 1_04_010): the Terminal tab, the
+Pwr button, keyer mode, the saved QMX volume,
 CAT control, RIT, CW decode, the I/Q panadapter, listening on the PC, and TCI
 control and audio with WSJT-X. Section 3a gives the window layout and what of it is
 still to build.
@@ -76,26 +77,24 @@ the digital-mode audio comes from qmx_panel's demodulator.
 
 ## 3a. The window
 
-- **Radio tab:** the radio's front panel. Band and mode left of the frequency; Pwr
-  top right with RX/TX under it; RIT; Go to; keyer speed, keyer mode, CW filter; the
+- **Radio tab:** the radio's front panel. Band and mode left of VFO A over VFO B
+  (the one in use bright, the other dim); VFO A, VFO B, Split, A to B, B to A, Swap
+  beside A and RIT beside B; Pwr top right with RX/TX under it; Go to; keyer speed, keyer mode, CW filter; the
   panadapter; CW decode; S-meter; Allow transmit and TX. Pwr asks once, then unkeys,
   stops audio and TCI, restores the radio's USB audio, sends `PS0;` and closes.
 - **Terminal tab:** the radio's own menus, for every radio setting.
 - **Extensions tab:** what the radio cannot hold, saved in
   `.qmx_panel/settings.json`: sound devices (saved by name, restored at start), the
   QMX's Windows playback volume (saved, checked and restored at start through
-  `pycaw`; only the QMX device is touched), and the TCI server.
+  `pycaw`, each time the radio connects; only the QMX device is touched), and the TCI server.
 
 Still to build, in this order:
 
-1. **VFO A and B, split, the QMX way.** VFO A above VFO B, same size, the one in use
-   bright. Buttons VFO A, VFO B, Split, A to B, B to A, Swap. RIT greyed in split.
-   CAT: `FA`, `FB`, `FR`, `FT`, `SP`; copy and swap are done with `FA` and `FB`.
-2. **The radio's 16 frequency presets and 12 CW messages:** recall, and save to the
+1. **The radio's 16 frequency presets and 12 CW messages:** recall, and save to the
    radio only on a Save button. Path: the `MM` menu rows (untried).
-3. **CW send:** pick a radio message into a text box, Send and Stop (`KY`, in pieces
+2. **CW send:** pick a radio message into a text box, Send and Stop (`KY`, in pieces
    for its 80-character buffer; needs Allow transmit).
-4. **Ten macro buttons** as in maxibitx, with `{MYCALL}`, `{PARK}` and further
+3. **Ten macro buttons** as in maxibitx, with `{MYCALL}`, `{PARK}` and further
    fields; a macro naming an empty field is not sent. Edited on the Extensions tab.
 
 ## 4. What the QMX+ does and what qmx_panel does
@@ -215,14 +214,18 @@ capture, `panadapter.py` the widget.
   filter; the output is muted during transmit. The filter delays the audio by half
   its length (up to about 40 ms). Playback uses a small buffer between the two
   sound clocks. The same audio goes to TCI clients next.
+- **VFOs:** `FA` and `FB` are the frequencies, `FR0/1/2` sets VFO A, VFO B or split,
+  and the mode is read with `SP` then `FR`. Copy and swap read both and write with
+  `FA` and `FB`. The dial (panadapter, demodulator, TCI) is the receive VFO. TCI
+  clients are told about split and cannot change it. Untried on the radio.
 - **CW decode:** `TB;` (reply `TB` + status digit + 2-digit count + characters, a
   40-character buffer that empties on read), every poll cycle in CW and CWR while
   receiving, shown under the panadapter.
 - **RIT CAT:** `RT`, `RC`, `RR`, `RU`, `RD`; offset and state read from `IF`. Whether
   `RU` and `RD` set or move the offset depends on a menu setting, so the link probes
   it once.
-- **Keyer mode:** `MMCW|CW Keyer|Keyer mode=<name>;` with `MU;` (untried on the
-  radio; only the four names are sent).
+- **Keyer mode:** `MMCW|CW Keyer|Keyer mode=<name>;` with `MU;` (only the four
+  names are sent).
 - Open: the CWR sign and the CW offset rule on a second band; whether `RX outside
   band` limits the capture near the band edges.
 
@@ -236,8 +239,8 @@ capture, `panadapter.py` the widget.
   with the value in force, a read answered to the asker alone.
 - Built (control only): `vfo`, `dds`, `modulation` (USB, LSB, CW, CWR, AM, DIGU),
   `trx`, keyer speed. A requested value is reported for 1.5 s, until the radio's
-  own reading catches up. Split, RIT, XIT, drive and the noise features read as off
-  or 100: the QMX+ has no CAT command for them.
+  own reading catches up. Split reads as the radio has it; RIT, XIT, drive and the noise features
+  read as off or 100.
 - PTT: refused (`trx:0,false;`) unless "Allow transmit" is ticked; another client
   cannot unkey the one that keyed; the panel unkeys when that client leaves.
 - TCI is paused while the Terminal tab holds the serial port. A second serial port
