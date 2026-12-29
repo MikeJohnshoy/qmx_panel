@@ -35,6 +35,7 @@ class FakeQMX:
             self.mm[f"messages|message {n}"] = ""
         self.tb = ""                       # decoded CW waiting to be read with TB
         self.keyed_text = []               # CW texts sent with KY
+        self.ky_state = "0"                # the reply to KY; (2 = nothing sending)
         self.mm_sets = []                  # (path, value) from MM sets
         self.cat_log = []                  # every CAT command received
         self.tree = json.loads(DATA.read_text())["root"]
@@ -100,6 +101,7 @@ class FakeQMX:
         elif c == "SW": r = "SW111" if self.state["TQ"] == "1" else "SW"
         elif c == "MU": pass
         elif c.startswith("KY "): self.keyed_text.append(c[3:])
+        elif c == "KY": r = "KY" + self.ky_state
         elif c in ("FR0", "FR1", "FR2"): self.vfo = "ABS"[int(c[2])]
         elif c == "FR": r = "FR1" if self.vfo == "B" else "FR0"
         elif c == "SP": r = "SP1" if self.vfo == "S" else "SP0"

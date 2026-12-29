@@ -1,5 +1,7 @@
 import tempfile
+import time
 import unittest
+from qmx_panel.macros import cw_seconds
 from pathlib import Path
 
 from test_link import Fake, started, wait_for      # tests/ is on sys.path through discover
@@ -46,8 +48,8 @@ class SendTests(unittest.TestCase):
         link = started(f)
         try:
             self.assertTrue(wait_for(lambda: link.status().connected))
-            link.send_cw("cq de kb2ml")
-            self.assertTrue(wait_for(lambda: f.keyed_text == ["CQ DE KB2ML"]))
+            link.send_cw("cq de")
+            self.assertTrue(wait_for(lambda: "".join(f.keyed_text) == "CQ DE", 15))
             link.stop_cw()
             self.assertTrue(wait_for(lambda: "RX" in f.cat_log))
         finally:
@@ -60,7 +62,40 @@ class SendTests(unittest.TestCase):
         link.send_cw("TEST")
         self.assertTrue(wait_for(lambda: f.keyed_text))
         link.stop()
-        self.assertIn("RX", f.cat_log[f.cat_log.index("KY TEST"):])
+        self.assertIn("RX", f.cat_log[f.cat_log.index("KY T"):])
+
+    def test_only_a_little_is_in_the_radio_and_stop_drops_the_rest(self):
+        f = Fake()
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().wpm))
+            link.send_cw("TEST TEST TEST KB2ML")
+            self.assertTrue(wait_for(lambda: f.keyed_text))
+            time.sleep(0.5)
+            link.stop_cw()
+            time.sleep(1.5)
+            sent = "".join(f.keyed_text)
+            self.assertTrue("TEST TEST TEST KB2ML".startswith(sent) and len(sent) < 8, sent)
+        finally:
+            link.stop()
+
+    def test_the_key_stopping_the_radio_drops_the_rest(self):
+        f = Fake()
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().wpm))
+            link.send_cw("TEST TEST TEST KB2ML")
+            self.assertTrue(wait_for(lambda: f.keyed_text))
+            f.ky_state = "2"                  # the radio has nothing left to send
+            self.assertTrue(wait_for(lambda: "stopped at the radio" in link.status().event[1], 5))
+            count = len(f.keyed_text)
+            time.sleep(1.5)
+            self.assertEqual(len(f.keyed_text), count)
+        finally:
+            link.stop()
+
+    def test_how_long_text_takes(self):
+        self.assertAlmostEqual(cw_seconds("PARIS ", 20), 3.0, places=2)
 
 
 class MemoryTests(unittest.TestCase):
@@ -80,10 +115,10 @@ class MemoryTests(unittest.TestCase):
         self.assertTrue(wait_for(lambda: self.link.status().connected))
         self.link.save_preset(16, 14_060_000)
         self.link.save_message(12, "cq de kb2ml")
-        self.assertTrue(wait_for(lambda: self.link.status().memory_note[0] == 2, 5))
+        self.assertTrue(wait_for(lambda: self.link.status().event[0] == 2, 5))
         self.assertEqual(self.f.mm["presets|preset 16"], "14060000")
         self.assertEqual(self.link.status().messages[11], "CQ DE KB2ML")
-        self.assertIn("saved", self.link.status().memory_note[1])
+        self.assertIn("saved", self.link.status().event[1])
 
     def test_bad_saves_are_refused(self):
         for call in (lambda: self.link.save_preset(17, 7_000_000), lambda: self.link.save_preset(1, 5),
