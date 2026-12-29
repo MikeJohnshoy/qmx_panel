@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from qmx_panel import winvolume
+from qmx_panel.iq import IqCapture, IqError
 from qmx_panel.settings import DEFAULTS, Settings
 
 
@@ -83,6 +84,55 @@ class VolumeTests(unittest.TestCase):
     def test_a_level_outside_0_to_100_is_refused(self):
         with self.assertRaises(winvolume.VolumeError):
             winvolume.set_volume(120, lambda: [("QMX", FakeVolume(1.0))])
+
+
+class LateRadio:
+    """A sounddevice stand-in that lists the QMX only after it is initialized again."""
+
+    def __init__(self):
+        self.scans, self.opened = 0, None
+
+    def _terminate(self):
+        pass
+
+    def _initialize(self):
+        self.scans += 1
+
+    def query_hostapis(self):
+        return [{"name": "Windows WASAPI"}]
+
+    def query_devices(self):
+        return [{"name": "QMX" if self.scans else "Speakers", "hostapi": 0, "max_input_channels": 2}]
+
+    def InputStream(self, **kw):
+        self.opened = kw["device"]
+        return self
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+    def close(self):
+        pass
+
+
+class LateRadioTests(unittest.TestCase):
+    def test_a_radio_switched_on_after_the_panel_is_found(self):
+        sd = LateRadio()
+        cap = IqCapture(sd=sd)
+        cap.start()
+        cap.stop()
+        self.assertEqual((sd.scans, sd.opened), (1, 0))
+
+    def test_no_rescan_while_another_stream_is_open(self):
+        sd = LateRadio()
+        cap = IqCapture(sd=sd)
+        cap.busy = lambda: True
+        with self.assertRaises(IqError):
+            cap.start()
+        self.assertEqual(sd.scans, 0)
 
 
 if __name__ == "__main__":
