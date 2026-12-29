@@ -48,7 +48,8 @@ def main():
     link = RadioLink(port, log_path=cat_log)
     settings = Settings()
     devices = {k: settings.device_at_start(k) for k in DEVICE_KEYS}     # this run's choices
-    panel = PanelView(nb, link, power_off=lambda: power_off(), listen_device=devices["listen_device"])
+    panel = PanelView(nb, link, power_off=lambda: power_off(), listen_device=devices["listen_device"],
+                      settings=settings)
     panel.panadapter.capture.choice = devices["iq_device"]
     nb.add(panel, text="Radio")
 

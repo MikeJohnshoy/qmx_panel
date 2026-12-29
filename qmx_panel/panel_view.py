@@ -4,12 +4,13 @@ import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from . import filters, theme
+from . import filters, macros, theme
 from .filter_map import FilterMap
 from .freq_display import FreqDisplay
 from .panadapter import PanadapterView
+from .settings import Settings
 from .bands import BANDS, band_ft8, band_of, format_frequency, parse_frequency, stepped
-from .link import KEYER_MODES, MODES, RIT_MAX, RIT_STEPS
+from .link import KEYER_MODES, MESSAGE_MAX, MODES, RIT_MAX, RIT_STEPS
 
 CW_MODES = (3, 7)                            # CW and CWR
 BAND_NAMES = tuple(f"{name} m" for name, *_ in BANDS)
@@ -24,9 +25,11 @@ NOTE_SECONDS = 6
 
 
 class PanelView(ttk.Frame):
-    def __init__(self, master, link, power_off=None, listen_device="", **kw):
+    def __init__(self, master, link, power_off=None, listen_device="", settings=None, **kw):
         super().__init__(master, **kw)
         self.link = link
+        self.settings = settings or Settings(path=None)
+        self.cw_var = tk.StringVar()
         self.power_off = power_off           # called by the Pwr button, after the question
         self.allow_tx = tk.BooleanVar(value=False)
         self.tx_ok = False                   # allow_tx as a plain value, for other threads
@@ -124,6 +127,13 @@ class PanelView(ttk.Frame):
         e.bind("<Return>", lambda _e: self.go_to())
         ttk.Button(tune, text="Set", command=self.go_to).pack(side="left", padx=4)
         ttk.Label(tune, text="kHz or MHz", style="Muted.TLabel").pack(side="left")
+        ttk.Label(tune, text="Preset", style="Muted.TLabel").pack(side="left", padx=(28, 4))
+        self.preset_box = ttk.Combobox(tune, state="readonly", width=18, height=16,
+                                       font=(mono, 11), postcommand=self.link.read_memories)
+        self.preset_box.pack(side="left")
+        ttk.Button(tune, text="Load", width=6, command=self.load_preset).pack(side="left", padx=4)
+        ttk.Button(tune, text="Save VFO here", command=self.save_preset).pack(side="left")
+        self.memory_seen = 0                 # the last save result shown
 
         row = ttk.Frame(self)
         row.pack(fill="x", padx=12, pady=6)
@@ -153,16 +163,43 @@ class PanelView(ttk.Frame):
                                          listen_device=listen_device)
         self.panadapter.pack(fill="x", padx=12, pady=4)
 
+        self.send_box = ttk.Frame(self)             # CW text and macros, in CW and CWR
+        line = ttk.Frame(self.send_box)
+        line.pack(fill="x")
+        ttk.Label(line, text="CW send", style="Muted.TLabel").pack(side="left")
+        self.message_box = ttk.Combobox(line, state="readonly", width=24, height=12,
+                                        postcommand=self.link.read_memories)
+        self.message_box.pack(side="left", padx=(8, 0))
+        self.message_box.bind("<<ComboboxSelected>>", self._message_chosen)
+        entry = ttk.Entry(line, textvariable=self.cw_var, font=(mono, 12))
+        entry.pack(side="left", fill="x", expand=True, padx=8)
+        entry.bind("<Return>", lambda _e: self.send_cw(self.cw_var.get()))
+        send = ttk.Button(line, text="Send", width=6, command=lambda: self.send_cw(self.cw_var.get()))
+        send.pack(side="left", padx=2)
+        ttk.Button(line, text="Stop", width=6, command=self.link.stop_cw).pack(side="left", padx=2)
+        self.save_msg_btn = ttk.Button(line, text="Save to radio...", command=self.open_save_message)
+        self.save_msg_btn.pack(side="left", padx=2)
+        self.save_win = None
+        keys = ttk.Frame(self.send_box)
+        keys.pack(fill="x", pady=(4, 0))
+        self.macro_btns = []
+        for i in range(macros.MACRO_COUNT):
+            b = ttk.Button(keys, text="", width=8, command=lambda n=i: self.send_macro(n))
+            b.grid(row=0, column=i, padx=2, sticky="ew")
+            keys.columnconfigure(i, weight=1)
+            self.macro_btns.append(b)
+        self.send_btns = [send] + self.macro_btns
+
         self.decode_box = ttk.Frame(self)           # the radio's CW decoder, in CW and CWR
         ttk.Label(self.decode_box, text="CW decode", style="Muted.TLabel").pack(side="left", anchor="n")
-        self.decode_txt = tk.Text(self.decode_box, height=3, wrap="word", state="disabled", bg=theme.INSET,
+        self.decode_txt = tk.Text(self.decode_box, height=2, wrap="word", state="disabled", bg=theme.INSET,
                                   fg=theme.TRACE, relief="flat", highlightthickness=0, font=(mono, 12))
         self.decode_txt.pack(side="left", fill="x", expand=True, padx=8)
         ttk.Button(self.decode_box, text="Clear", width=6, command=self._decode_clear).pack(side="left", anchor="n")
         self.decode_shown = ""
 
         meters = ttk.Frame(self)
-        meters.pack(fill="x", padx=12, pady=8)
+        meters.pack(fill="x", padx=12, pady=2)
         row = ttk.Frame(meters)
         row.pack(fill="x")
         ttk.Label(row, text="S-meter").pack(side="left")
@@ -171,12 +208,11 @@ class PanelView(ttk.Frame):
         self.sm_bar.pack(side="left", padx=8)
         self.sm_lbl = ttk.Label(row, text="-", width=10, font=(mono, 13))
         self.sm_lbl.pack(side="left")
-        ttk.Label(row, text="the radio's SM reading in dB", style="Muted.TLabel").pack(side="left", padx=8)
-        self.tx_lbl = ttk.Label(meters, text="", font=(mono, 13))
-        self.tx_lbl.pack(anchor="w", pady=(4, 0))
+        self.tx_lbl = ttk.Label(row, text="", font=(mono, 13))
+        self.tx_lbl.pack(side="left", padx=16)
 
         ptt = ttk.Frame(self)
-        ptt.pack(fill="x", padx=12, pady=8)
+        ptt.pack(fill="x", padx=12, pady=2)
         ttk.Checkbutton(ptt, text="Allow transmit", variable=self.allow_tx,
                         command=self._allow_changed).pack(side="left")
         self.ptt_btn = ttk.Button(ptt, text="TX", width=8, command=self.toggle_tx)
@@ -185,7 +221,7 @@ class PanelView(ttk.Frame):
         ttk.Label(ptt, text="Keys the transmitter. Use a dummy load for tests.",
                   style="Muted.TLabel").pack(side="left")
 
-        ttk.Label(self, textvariable=self.msg_var, style="Muted.TLabel").pack(anchor="w", padx=12, pady=(8, 0))
+        ttk.Label(self, textvariable=self.msg_var, style="Muted.TLabel").pack(anchor="w", padx=12, pady=(2, 0))
         self.tci_var = tk.StringVar()
         ttk.Label(self, textvariable=self.tci_var, style="Muted.TLabel").pack(anchor="w", padx=12, pady=(2, 8))
         self.after(POLL_MS, self.refresh)
@@ -363,6 +399,136 @@ class PanelView(ttk.Frame):
             self.filter_check = None
             self.note(f"the radio shows {shown[0]} Hz centered on {shown[1]} Hz, not {wanted[0]} Hz on {wanted[1]} Hz")
 
+    def send_cw(self, text):
+        """Send text as CW, if Allow transmit is ticked."""
+        if not self.allow_tx.get():
+            self.note("tick Allow transmit to send CW")
+            return
+        if self.link.status().mode not in CW_MODES:
+            self.note("CW text is sent in CW or CWR mode")
+            return
+        try:
+            self.link.send_cw(text)
+        except ValueError as e:
+            self.note(str(e))
+
+    def send_macro(self, i):
+        try:
+            text = macros.expand(self.settings["macros"][i][1], self.settings["fields"])
+        except ValueError as e:
+            self.note(str(e))
+            return
+        self.send_cw(text)
+
+    def _show_send(self):
+        for b, (label, _text) in zip(self.macro_btns, self.settings["macros"]):
+            if b.cget("text") != label:
+                b.config(text=label)
+        for b in self.send_btns:
+            b.state(["!disabled"] if self.allow_tx.get() else ["disabled"])
+
+    # ---- the radio's presets and messages
+    @staticmethod
+    def _preset_text(n, hz):
+        what = "..." if hz is None else "(empty)" if hz == 0 else format_frequency(hz)
+        return f"{n:2d}  {what}"
+
+    @staticmethod
+    def _message_text(n, text):
+        return f"{n:2d}  " + ("..." if text is None else text or "(empty)")
+
+    def _show_memories(self, st):
+        for box, items, show in ((self.preset_box, st.presets, self._preset_text),
+                                 (self.message_box, st.messages, self._message_text)):
+            values = tuple(show(n, v) for n, v in enumerate(items, 1))
+            if tuple(box.cget("values")) != values:
+                chosen = box.current()
+                box.config(values=values)
+                if chosen >= 0:
+                    box.current(chosen)
+        number, note = st.memory_note
+        if number != self.memory_seen:
+            self.memory_seen = number
+            if note:
+                self.note(note)
+
+    def load_preset(self):
+        n = self.preset_box.current()
+        hz = self.link.status().presets[n] if n >= 0 else None
+        if not hz:
+            self.note("choose a preset that holds a frequency")
+            return
+        self._tune(hz)
+
+    def save_preset(self):
+        n = self.preset_box.current()
+        hz = self._shown(self._rx_vfo())
+        if n < 0 or hz is None:
+            self.note("choose the preset to save to")
+            return
+        old = self.link.status().presets[n]
+        replacing = f", replacing {format_frequency(old)}" if old else ""
+        if not messagebox.askyesno("Save preset", f"Save {format_frequency(hz)} to preset {n + 1} "
+                                   f"in the radio{replacing}?", parent=self.winfo_toplevel()):
+            return
+        try:
+            self.link.save_preset(n + 1, hz)
+        except ValueError as e:
+            self.note(str(e))
+
+    def _message_chosen(self, _e=None):
+        """Put the chosen message in the text box, ready to send."""
+        n = self.message_box.current()
+        text = self.link.status().messages[n] if n >= 0 else None
+        if text:
+            self.cw_var.set(text)
+
+    def open_save_message(self):
+        """A small window listing the radio's messages: click the one to replace."""
+        try:
+            text = macros.cw_text(self.cw_var.get())
+        except ValueError as e:
+            self.note(str(e))
+            return
+        if not 1 <= len(text) <= MESSAGE_MAX:
+            self.note(f"type a message of 1 to {MESSAGE_MAX} characters first ({len(text)} now)")
+            return
+        if self.save_win is not None:
+            self.save_win.destroy()
+        win = self.save_win = tk.Toplevel(self)
+        win.title("Save to radio")
+        win.configure(bg=theme.GROUND)
+        win.transient(self.winfo_toplevel())
+        win.resizable(False, False)
+        ttk.Label(win, text=f"Save \"{text}\" as which message?").pack(anchor="w", padx=10, pady=(10, 6))
+        for n, held in enumerate(self.link.status().messages, 1):
+            ttk.Button(win, text=self._message_text(n, held),
+                       command=lambda n=n: self._save_message(n, text)).pack(fill="x", padx=10, pady=1)
+        ttk.Button(win, text="Cancel", command=self._close_save).pack(anchor="e", padx=10, pady=10)
+        win.bind("<Escape>", lambda _e: self._close_save())
+        win.protocol("WM_DELETE_WINDOW", self._close_save)
+        win.update_idletasks()               # open just above the button that asked
+        b = self.save_msg_btn
+        x = b.winfo_rootx() + b.winfo_width() - win.winfo_reqwidth()
+        y = b.winfo_rooty() - win.winfo_reqheight() - 40
+        win.geometry(f"+{max(0, x)}+{max(0, y)}")
+
+    def _close_save(self):
+        win, self.save_win = self.save_win, None
+        if win is not None:
+            win.destroy()
+
+    def _save_message(self, n, text):
+        old = self.link.status().messages[n - 1]
+        if old and old != text and not messagebox.askyesno(
+                "Save message", f"Replace message {n}, \"{old}\"?", parent=self.save_win):
+            return
+        try:
+            self.link.save_message(n, text)
+        except ValueError as e:
+            self.note(str(e))
+        self._close_save()
+
     def _decode_clear(self):
         self.link.clear_decoded()
         self._show_decoded("")
@@ -425,8 +591,9 @@ class PanelView(ttk.Frame):
         on = self.allow_tx.get()
         self.tx_ok = on
         self.ptt_btn.state(["!disabled"] if on else ["disabled"])
-        if not on and self.link.status().tx:
-            self.link.set_tx(False)
+        if not on:
+            if self.link.running:
+                self.link.stop_cw()
 
     def toggle_tx(self):
         if not self.allow_tx.get():
@@ -478,6 +645,7 @@ class PanelView(ttk.Frame):
         if st.freq is not None and band:
             self.last_in_band[band] = st.freq
         self._show_vfos(st)
+        self._show_memories(st)
         self._show_rit(st)
         self._set_combo(self.band_var, self.band_box, f"{band} m" if band else "")
         self._set_combo(self.mode_var, self.mode_box, MODES.get(st.mode, ""))
@@ -498,9 +666,12 @@ class PanelView(ttk.Frame):
         if st.mode in CW_MODES:
             if not self.decode_box.winfo_manager():
                 self.decode_box.pack(fill="x", padx=12, pady=(0, 4), after=self.panadapter)
+                self.send_box.pack(fill="x", padx=12, pady=(0, 4), after=self.decode_box)
             self._show_decoded(st.decoded)
+            self._show_send()
         elif self.decode_box.winfo_manager():
             self.decode_box.pack_forget()
+            self.send_box.pack_forget()
         self.pwr_btn.config(fg=theme.RIT_GREEN if st.connected else theme.DIM)
         self.state_lbl.config(text="TX" if st.tx else "RX" if st.tx is not None else "",
                               fg=theme.TX_RED if st.tx else theme.RIT_GREEN)

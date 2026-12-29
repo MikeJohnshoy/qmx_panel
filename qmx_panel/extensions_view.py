@@ -1,11 +1,11 @@
 """The Extensions tab: settings for what the panel adds to the radio and keeps on
-the PC (sound devices, the QMX volume level, the TCI server)."""
+the PC (sound devices, the QMX volume level, the TCI server, the CW macros)."""
 import os
 import sys
 import tkinter as tk
 from tkinter import ttk
 
-from . import theme, winvolume
+from . import macros, theme, winvolume
 from .audio_out import default_output, output_devices
 from .iq import IqError, _sounddevice, device_label, find_outputs, inputs
 
@@ -48,7 +48,10 @@ class ExtensionsView(ttk.Frame):
         self.settings = settings
         self.apply_device, self.apply_tci = apply_device, apply_tci
 
-        sound = ttk.LabelFrame(self, text="Windows sound", padding=10)
+        left = ttk.Frame(self)
+        left.pack(side="left", anchor="n", fill="y")
+        self._build_macros()
+        sound = ttk.LabelFrame(left, text="Windows sound", padding=10)
         sound.pack(fill="x", padx=12, pady=(12, 6))
         sound.columnconfigure(1, weight=1)
         self.device_vars, self.device_boxes = {}, {}
@@ -58,7 +61,7 @@ class ExtensionsView(ttk.Frame):
         for r, (key, text, none) in enumerate(rows):
             ttk.Label(sound, text=text).grid(row=r, column=0, sticky="w", pady=2)
             var = tk.StringVar(value=settings.device_at_start(key) or none)
-            box = ttk.Combobox(sound, textvariable=var, state="readonly", width=60, postcommand=self.load_devices)
+            box = ttk.Combobox(sound, textvariable=var, state="readonly", width=44, postcommand=self.load_devices)
             box.grid(row=r, column=1, sticky="w", padx=8)
             box.bind("<<ComboboxSelected>>", lambda _e, k=key, n=none: self._device_chosen(k, n))
             self.device_vars[key], self.device_boxes[key] = var, (box, none)
@@ -82,7 +85,7 @@ class ExtensionsView(ttk.Frame):
         ttk.Button(sound, text="Open Windows sound settings", command=self.open_sound_settings
                    ).grid(row=7, column=0, sticky="w", pady=(8, 0))
 
-        tci = ttk.LabelFrame(self, text="TCI server (Log4OM, WSJT-X Improved, JTDX)", padding=10)
+        tci = ttk.LabelFrame(left, text="TCI server (Log4OM, WSJT-X Improved, JTDX)", padding=10)
         tci.pack(fill="x", padx=12, pady=6)
         self.tci_enabled = tk.BooleanVar(value=settings["tci_enabled"])
         ttk.Checkbutton(tci, text="Run the TCI server", variable=self.tci_enabled,
@@ -110,8 +113,45 @@ class ExtensionsView(ttk.Frame):
                                                                             sticky="w", pady=(6, 0))
 
         self.msg_var = tk.StringVar(value=settings.error)
-        ttk.Label(self, textvariable=self.msg_var, style="Warn.TLabel").pack(anchor="w", padx=12, pady=6)
+        ttk.Label(left, textvariable=self.msg_var, style="Warn.TLabel", wraplength=600).pack(anchor="w", padx=12, pady=6)
         self.load_devices()
+
+    def _build_macros(self):
+        """The ten macro buttons and the fields their texts may use. Each change is saved."""
+        box = ttk.LabelFrame(self, text="CW macros", padding=10)
+        box.pack(side="left", anchor="n", fill="x", expand=True, padx=(0, 12), pady=(12, 6))
+        box.columnconfigure(2, weight=1)
+        for c, text in enumerate(("#", "Button", "Text sent")):
+            ttk.Label(box, text=text, style="Muted.TLabel").grid(row=0, column=c, sticky="w", padx=4)
+        self.macro_vars = []
+        for i, (label, text) in enumerate(self.settings["macros"]):
+            ttk.Label(box, text=str(i + 1)).grid(row=i + 1, column=0, sticky="w", padx=4)
+            pair = (tk.StringVar(value=label), tk.StringVar(value=text))
+            ttk.Entry(box, textvariable=pair[0], width=10).grid(row=i + 1, column=1, padx=4, pady=1)
+            ttk.Entry(box, textvariable=pair[1], width=34).grid(row=i + 1, column=2, padx=4, pady=1, sticky="ew")
+            self.macro_vars.append(pair)
+        ttk.Label(box, text="Fields: write {NAME} in a text. A macro with an empty field is not sent.",
+                  style="Muted.TLabel", wraplength=420).grid(row=12, column=0, columnspan=3, sticky="w", pady=(10, 4))
+        fields = ttk.Frame(box)
+        fields.grid(row=13, column=0, columnspan=3, sticky="w")
+        saved = self.settings["fields"] + [["", ""]] * macros.MAX_FIELDS
+        self.field_vars = []
+        for i, (name, value) in enumerate(saved[:macros.MAX_FIELDS]):
+            pair = (tk.StringVar(value=name), tk.StringVar(value=value))
+            ttk.Entry(fields, textvariable=pair[0], width=10).grid(row=i // 2, column=2 * (i % 2), padx=(0, 4), pady=1)
+            ttk.Entry(fields, textvariable=pair[1], width=14).grid(row=i // 2, column=2 * (i % 2) + 1,
+                                                                   padx=(0, 16), pady=1)
+            self.field_vars.append(pair)
+        for var in [v for pair in self.macro_vars for v in pair]:
+            var.trace_add("write", lambda *_a: self._save_macros())
+        for var in [v for pair in self.field_vars for v in pair]:
+            var.trace_add("write", lambda *_a: self._save_fields())
+
+    def _save_macros(self):
+        self.settings.set("macros", [[a.get(), b.get()] for a, b in self.macro_vars])
+
+    def _save_fields(self):
+        self.settings.set("fields", [[a.get(), b.get()] for a, b in self.field_vars if a.get() or b.get()])
 
     def note(self, text):
         self.msg_var.set(text)

@@ -1,8 +1,11 @@
 """The settings the panel keeps on the PC, because the radio cannot hold them:
-sound devices, the QMX volume level and the TCI server. One JSON file."""
+sound devices, the QMX volume level, the TCI server and the CW macros. One JSON file."""
+import copy
 import json
 import os
 from pathlib import Path
+
+from .macros import DEFAULT_FIELDS, DEFAULT_MACROS, MACRO_COUNT, MAX_FIELDS
 
 DEFAULT_PATH = Path.home() / ".qmx_panel" / "settings.json"
 
@@ -17,6 +20,8 @@ DEFAULTS = {
     "tci_bind": "127.0.0.1",
     "tci_port": 50001,
     "auto_level": True,
+    "macros": DEFAULT_MACROS,       # MACRO_COUNT [label, text] pairs
+    "fields": DEFAULT_FIELDS,       # up to MAX_FIELDS [name, value] pairs
 }
 DEVICE_KEYS = ("iq_device", "tx_device", "listen_device")
 
@@ -27,6 +32,10 @@ def _fits(key, value):
         return value is None or (type(value) is int and 0 <= value <= 100)
     if key == "tci_port":
         return type(value) is int and 1 <= value <= 65535
+    if key in ("macros", "fields"):
+        pairs = (isinstance(value, list)
+                 and all(isinstance(p, list) and len(p) == 2 and all(isinstance(x, str) for x in p) for p in value))
+        return pairs and (len(value) == MACRO_COUNT if key == "macros" else len(value) <= MAX_FIELDS)
     return type(value) is type(want)
 
 
@@ -36,7 +45,7 @@ class Settings:
 
     def __init__(self, path=DEFAULT_PATH):
         self.path = Path(path) if path else None
-        self.values = dict(DEFAULTS)
+        self.values = copy.deepcopy(DEFAULTS)
         self.error = ""
         if self.path and self.path.exists():
             try:

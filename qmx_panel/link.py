@@ -13,6 +13,7 @@ import serial
 
 from . import filters
 from .radio import Cat
+from .macros import cw_text
 from .bands import MAX_HZ, MIN_HZ
 
 # The only commands the panel sends. No CR or LF is ever sent (a CR switches
@@ -26,7 +27,10 @@ ALLOWED = re.compile(r"(F[AB]\d{11}|FR[012]|MD[123567]|KS\d{3}|BU|BD|TX|RX|MU|Q9
                      r"|RT[01]|RC|RR[45678]|R[UD]\d{3,4}"                      # RIT: on/off, clear, step, offset
                      r"|MMCW\|CW passband=(?:50|100|150|200|250|300|400|500)"
                      r"|MMCW\|CW center=\d{3}"
-                     r"|MMCW\|CW Keyer\|Keyer mode=(?:IAMBIC A|IAMBIC B|Ultimatic|Straight));")                             # used with fullmatch
+                     r"|MMCW\|CW Keyer\|Keyer mode=(?:IAMBIC A|IAMBIC B|Ultimatic|Straight)"
+                     r"|KY [A-Z0-9 .,?/=+\-]{1,80}"                              # CW text to send
+                     r"|MMPresets\|Preset (?:1[0-6]|[1-9])=\d{4,8}"
+                     r"|MMMessages\|Message (?:1[0-2]|[1-9])=[A-Z0-9 .,?/=+\-]{1,50});")                             # used with fullmatch
 
 _FA = re.compile(r"^FA(\d{11});$")
 _FB = re.compile(r"^FB(\d{11});$")
@@ -45,6 +49,10 @@ _MM = re.compile(r"^MM(\d+);$")
 _TB = re.compile(r"^TB(\d)(\d\d)(.*);$", re.S)
 DECODED_KEEP = 600                      # characters of decoded CW the status holds
 _MM_TEXT = re.compile(r"^MM(.+);$")
+_MM_VALUE = re.compile(r"^MM(.*);$", re.S)
+PRESETS, MESSAGES = 16, 12               # the radio's memory slots
+MESSAGE_MAX = 50
+MEMORY = {"presets": ("Presets|Preset", PRESETS), "messages": ("Messages|Message", MESSAGES)}
 _PC = re.compile(r"^PC(\d+);$")
 _SW = re.compile(r"^SW(\d+);$")
 _RR = re.compile(r"^RR(\d);$")
@@ -81,6 +89,9 @@ class Status:
     width_hz: Optional[int] = None      # receive filter width, FW (the radio's own, read only)
     rit_on: Optional[bool] = None       # RIT, from IF (RT if IF is not understood)
     rit_hz: Optional[int] = None        # the RIT offset, from IF
+    presets: tuple = (None,) * PRESETS   # Hz; 0 = empty, None = not read yet
+    messages: tuple = (None,) * MESSAGES # text; "" = empty, None = not read yet
+    memory_note: tuple = (0, "")         # (number, what happened to the last save)
     rit_step: Optional[int] = None      # RR, the RIT step in Hz
     stamp: float = 0.0
 
@@ -101,6 +112,11 @@ class RadioLink:
         self._pending_freq = {}              # "A", "B" or None (receive VFO) -> Hz
         self._vfo_ops = []                   # copies and swaps to do
         self._vfo = "A"                      # the VFO mode last sent or read
+        self._cw_sent = False                # CW text has been sent and not stopped
+        self._memory_reads = []              # (kind, slot) still to read
+        self._memory_saves = []              # (kind, slot, value) to write
+        self._memory_saved = {}              # (kind, slot) -> value to check when read back
+        self._saves = 0
         self._pending_rit = None             # a RIT offset to set, Hz
         self._rit_relative = None            # RU and RD move the offset (True) or set it (False); not yet known (None)
         self._filter_due = True              # read the CW filter and I/Q mode at the next poll
@@ -250,6 +266,76 @@ class RadioLink:
     def set_tx(self, on):
         self.send("TX;" if on else "RX;")
 
+    def send_cw(self, text):
+        """Send text as CW (KY). This transmits: the caller checks that it may."""
+        text = cw_text(text)
+        if text:
+            self.send(f"KY {text};")
+            self._cw_sent = True
+
+    def stop_cw(self):
+        """Drop CW text not yet handed to the radio and unkey it."""
+        with self._lock:
+            self._queue = [c for c in self._queue if not c.startswith("KY ")]
+        self.send("RX;")
+        self._cw_sent = False
+
+    # ---- the radio's frequency presets and CW messages
+    def read_memories(self):
+        """Read every preset and message again, a few per poll."""
+        with self._lock:
+            waiting = set(self._memory_reads)
+            self._memory_reads += [(kind, n) for kind, (_path, count) in MEMORY.items()
+                                   for n in range(1, count + 1) if (kind, n) not in waiting]
+
+    def save_preset(self, slot, hz):
+        hz = int(hz)
+        if not MIN_HZ <= hz <= MAX_HZ:
+            raise ValueError(f"{hz} Hz is outside the range the panel tunes")
+        self._save_memory("presets", slot, hz)
+
+    def save_message(self, slot, text):
+        text = cw_text(text)
+        if not 1 <= len(text) <= MESSAGE_MAX:
+            raise ValueError(f"a message has 1 to {MESSAGE_MAX} characters, not {len(text)}")
+        self._save_memory("messages", slot, text)
+
+    def _save_memory(self, kind, slot, value):
+        if not 1 <= slot <= MEMORY[kind][1]:
+            raise ValueError(f"the radio has no {kind[:-1]} {slot}")
+        with self._lock:
+            self._memory_saves.append((kind, slot, value))
+
+    def _memories(self, cat, saves, reads):
+        for kind, slot, value in saves:
+            cmd = f"MM{MEMORY[kind][0]} {slot}={value};"
+            if not ALLOWED.fullmatch(cmd):
+                raise ValueError(f"the panel does not send {cmd!r}")
+            self._sent(cat, cmd)
+            time.sleep(0.3)                      # the radio repaints its screen
+            self._sent(cat, "MU;")
+            time.sleep(0.1)
+            self._memory_saved[kind, slot] = value
+            reads.insert(0, (kind, slot))
+        for kind, slot in reads:
+            m = _MM_VALUE.match(self._ask_mm(cat, f"MM{MEMORY[kind][0]} {slot};") or "")
+            value = None
+            if m and kind == "messages":
+                value = m.group(1)
+            elif m and m.group(1).strip().isdigit():
+                value = int(m.group(1))
+            with self._lock:
+                held = list(getattr(self._status, kind))
+                held[slot - 1] = value
+                setattr(self._status, kind, tuple(held))
+                wanted = self._memory_saved.pop((kind, slot), None)
+                if wanted is not None:
+                    self._saves += 1
+                    name = f"{kind[:-1]} {slot}"
+                    note = (f"saved {name} in the radio" if value == wanted else
+                            f"the radio did not keep {name}: it shows {value!r}")
+                    self._status.memory_note = (self._saves, note)
+
     def set_rit_on(self, on):
         self.send(f"RT{int(bool(on))};")
 
@@ -345,12 +431,15 @@ class RadioLink:
                              "(is the terminal open, or another program using it?)")
             return None
         self._set_status(connected=True, message=f"connected on {port}")
+        self.read_memories()
         return cat
 
     def _close(self, cat, unkey):
         sent_off = False
         try:
-            if unkey and self.status().tx:
+            # CW text may still be going out while the radio reads as receiving between characters.
+            if unkey and (self.status().tx or self._cw_sent):
+                self._cw_sent = False
                 self._sent(cat, "RX;")
                 time.sleep(0.1)
             if unkey and self._iq_restore is not None:
@@ -420,6 +509,13 @@ class RadioLink:
             return
         self._rit_cmd(cat, f"R{'U' if amount >= 0 else 'D'}{abs(amount):03d};")
 
+    def _refused(self, cat, wait=0.1):
+        """The radio answers "?;" to a command it cannot take, and nothing otherwise."""
+        got, end = b"", time.monotonic() + wait
+        while time.monotonic() < end:
+            got += cat.ser.read(getattr(cat.ser, "in_waiting", 0) or 1)
+        return b"?;" in got
+
     def _vfo_op(self, cat, op):
         """A copy or swap, from the frequencies the radio has now."""
         a = _num(_FA, self._ask(cat, "FA;"))
@@ -444,8 +540,12 @@ class RadioLink:
             queue, self._queue = self._queue, []
             freqs, self._pending_freq = self._pending_freq, {}
             ops, self._vfo_ops = self._vfo_ops, []
+            saves, self._memory_saves = self._memory_saves, []
+            reads, self._memory_reads = self._memory_reads[:3], self._memory_reads[3:]
         for cmd in queue:
             self._sent(cat, cmd)
+            if cmd.startswith("KY ") and self._refused(cat):
+                self._set_status(message="the radio did not take the CW text (still sending the last one?)")
             if cmd.startswith("FR"):
                 self._vfo = next(k for k, v in VFO_MODES.items() if f"FR{v};" == cmd)
             time.sleep(0.03)
@@ -455,6 +555,7 @@ class RadioLink:
             time.sleep(0.03)
         for op in ops:
             self._vfo_op(cat, op)
+        self._memories(cat, saves, reads)
         with self._lock:
             rit, self._pending_rit = self._pending_rit, None
         if rit is not None:
