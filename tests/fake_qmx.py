@@ -23,7 +23,7 @@ TX_WORDS = ("sweep", "pa mod", "adc", "calibration")
 class FakeQMX:
     def __init__(self, firmware="1_04_010"):
         self.pend = b""
-        self.state = {"FA": "00007041910", "MD": "3", "Q9": "1", "TQ": "0", "SM": "0123", "KS": "012", "RR": "6"}
+        self.state = {"FA": "00007041910", "FB": "00007100000", "MD": "3", "Q9": "1", "TQ": "0", "SM": "0123", "KS": "012", "RR": "6"}
         self.rit = 0                       # RIT offset in Hz
         self.rit_on = False
         self.rit_relative = False          # "CAT RU and RD": RU and RD move the offset instead of setting it
@@ -48,6 +48,7 @@ class FakeQMX:
 
     # ---- serial API
     power = True
+    vfo = "A"                          # "A", "B" or "S" (split)
     def open(self): pass
     def close(self): pass
     def flush(self): pass
@@ -92,6 +93,9 @@ class FakeQMX:
         elif c == "PC": r = "PC56" if self.state["TQ"] == "1" else "PC00"
         elif c == "SW": r = "SW111" if self.state["TQ"] == "1" else "SW"
         elif c == "MU": pass
+        elif c in ("FR0", "FR1", "FR2"): self.vfo = "ABS"[int(c[2])]
+        elif c == "FR": r = "FR1" if self.vfo == "B" else "FR0"
+        elif c == "SP": r = "SP1" if self.vfo == "S" else "SP0"
         elif c == "PS0": self.power = False
         elif c == "TB":
             r = f"TB0{len(self.tb[:40]):02d}{self.tb[:40]}"
@@ -116,7 +120,7 @@ class FakeQMX:
             self.rit = max(-9999, min(9999, self.rit + n if self.rit_relative else n))
         elif c in self.state: r = c + self.state[c]
         elif c.startswith("Q9 "): self.state["Q9"] = c[3]
-        elif c[:2] in ("FA", "MD", "KS", "RR"): self.state[c[:2]] = c[2:]
+        elif c[:2] in ("FA", "FB", "MD", "KS", "RR"): self.state[c[:2]] = c[2:]
         if r: self.out += (r + ";").encode()
 
     # ---- terminal
