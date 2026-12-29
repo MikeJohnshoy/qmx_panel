@@ -73,6 +73,16 @@ def _sounddevice():
     return sounddevice
 
 
+def rescan(sd):
+    """Make PortAudio list the sound devices again: it keeps the list it made when
+    it started, so a radio switched on later is not in it. This closes every open
+    stream, so call it only when none is open."""
+    terminate, initialize = getattr(sd, "_terminate", None), getattr(sd, "_initialize", None)
+    if terminate and initialize:
+        terminate()
+        initialize()
+
+
 class IqCapture:
     """Feeds a Spectrum from the QMX's sound card. sd is the sounddevice module
     (or a stand-in with the same InputStream, query_devices and query_hostapis)."""
@@ -90,6 +100,7 @@ class IqCapture:
         self.dropped = 0                     # blocks the worker was too slow to take
         self.error = ""
         self.sink = None                     # called with each block (n, 2) in the worker thread
+        self.busy = lambda: False            # True while another audio stream is open
 
     @property
     def running(self):
@@ -101,7 +112,15 @@ class IqCapture:
         self.error = ""
         sd = self._sd or _sounddevice()
         try:
-            device = self._device if self._device is not None else find_input(sd, self.choice)
+            device = self._device
+            if device is None:
+                try:
+                    device = find_input(sd, self.choice)
+                except IqError:
+                    if self.busy():
+                        raise
+                    rescan(sd)
+                    device = find_input(sd, self.choice)
             self._stream = sd.InputStream(samplerate=RATE, channels=2, dtype="float32",
                                           blocksize=BLOCK, device=device, callback=self._callback)
             self._stream.start()

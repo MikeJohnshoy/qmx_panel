@@ -103,7 +103,12 @@ class PanadapterView(ttk.Frame):
             self.on.set(True)
             self.turn_on()
 
+    def _audio_busy(self):
+        """An audio stream other than the capture is open: Listen or TCI transmit."""
+        return self.listening or bool(self.tci and self.tci.audio.tx_active())
+
     def turn_on(self):
+        self.capture.busy = self._audio_busy
         try:
             self.capture.start()
         except IqError as e:
