@@ -80,8 +80,9 @@ the digital-mode audio comes from qmx_panel's demodulator.
 - **Radio tab:** the radio's front panel. Band and mode left of one large display
   (the receive VFO) with the other VFO on a small line under it, which is clicked
   to switch and in split turns amber as the transmit frequency; VFO A, VFO B,
-  Split, A to B, B to A, Swap and RIT to the right; Pwr top right with RX/TX under
-  it; the panadapter controls; S-meter and CW filter right above the spectrum; CW
+  Split, A → B, B → A, Swap and RIT to the right (RIT is
+  on when its offset is not zero; a click on the offset clears it); Pwr top right with RX/TX under
+  it; the panadapter controls; segmented S-meter and CW filter right above the spectrum; CW
   decode and send; keyer speed and mode, Allow transmit and TX at the bottom. Pwr
   asks once, then unkeys, stops audio and TCI, restores the radio's USB audio,
   sends `PS0;` and closes.
