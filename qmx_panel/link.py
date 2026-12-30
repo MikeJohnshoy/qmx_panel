@@ -21,13 +21,16 @@ from .bands import MAX_HZ, MIN_HZ
 # which transmits.
 MODES = {1: "LSB", 2: "USB", 3: "CW", 5: "AM", 6: "DIGI", 7: "CWR"}
 WPM_MIN, WPM_MAX = 5, 60          # the panel offers these; the radio's own limits are not documented
+MIC_GAIN_MIN, MIC_GAIN_MAX = 0, 80        # dB, the range the panel offers
 KEYER_MODES = ("IAMBIC A", "IAMBIC B", "Ultimatic", "Straight")
-# The MM commands set only the CW passband, CW center and Keyer mode; MU applies them.
+# The MM sets are the CW passband, CW center, keyer mode and microphone gain (each
+# applied with MU) and, on a Save, one preset or message.
 ALLOWED = re.compile(r"(F[AB]\d{11}|FR[012]|MD[123567]|KS\d{3}|BU|BD|TX|RX|MU|Q9 [01]|PS0"
                      r"|RT[01]|RC|RR[45678]|R[UD]\d{3,4}"                      # RIT: on/off, clear, step, offset
                      r"|MMCW\|CW passband=(?:50|100|150|200|250|300|400|500)"
                      r"|MMCW\|CW center=\d{3}"
                      r"|MMCW\|CW Keyer\|Keyer mode=(?:IAMBIC A|IAMBIC B|Ultimatic|Straight)"
+                     r"|MMSSB\|Microphone\|Gain=(?:80|[1-7]?[0-9])"
                      r"|KY [A-Z0-9 .,?/=+\-]{1,80}"                              # CW text to send
                      r"|MMPresets\|Preset (?:1[0-6]|[1-9])=\d{4,8}"
                      r"|MMMessages\|Message (?:1[0-2]|[1-9])=[A-Z0-9 .,?/=+\-]{1,50});")                             # used with fullmatch
@@ -85,6 +88,7 @@ class Status:
     cw_offset: Optional[int] = None     # the CW offset, MM
     decoded: str = ""                   # the radio's decoded CW (TB), the newest DECODED_KEEP characters
     keyer_mode: Optional[str] = None    # the keyer mode, MM (one of KEYER_MODES)
+    mic_gain: Optional[int] = None      # SSB microphone gain in dB, MM
     iq: Optional[bool] = None           # I/Q mode (Q9): the USB audio carries I/Q
     wpm: Optional[int] = None           # keyer speed, KS
     width_hz: Optional[int] = None      # receive filter width, FW (the radio's own, read only)
@@ -254,6 +258,15 @@ class RadioLink:
                 self._filter_due = True
                 return
         raise ValueError(f"{name!r} is not a keyer mode the QMX+ has")
+
+    def set_mic_gain(self, db):
+        """Set the radio's SSB microphone gain, applied with MU."""
+        db = int(db)
+        if not MIC_GAIN_MIN <= db <= MIC_GAIN_MAX:
+            raise ValueError(f"mic gain {db} dB is outside {MIC_GAIN_MIN} to {MIC_GAIN_MAX}")
+        self.send(f"MMSSB|Microphone|Gain={db};")
+        self.send("MU;")
+        self._filter_due = True
 
     def set_iq(self, on):
         """Switch the radio's USB audio between audio (Q9 0) and I/Q (Q9 1). The
@@ -619,6 +632,7 @@ class RadioLink:
             offset = _num(_MM, self._ask_mm(cat, "MMCW|CW offset;"))
             m = _MM_TEXT.match(self._ask_mm(cat, "MMCW|CW Keyer|Keyer mode;") or "")
             keyer = next((k for k in KEYER_MODES if m and k.lower() == m.group(1).strip().lower()), None)
+            mic = _num(_MM, self._ask_mm(cat, "MMSSB|Microphone|Gain;"))
             iq = _num(_Q9, self._ask(cat, "Q9;"))
             rr = _num(_RR, self._ask(cat, "RR;"))
             self._set_status(rit_step=RIT_STEPS.get(None if rr is None else int(rr)))
@@ -626,6 +640,7 @@ class RadioLink:
                              cw_center=None if center is None else int(center),
                              cw_offset=None if offset is None else int(offset),
                              keyer_mode=keyer,
+                             mic_gain=None if mic is None else int(mic),
                              iq=None if iq is None else bool(iq))
         misses = 0
         freq = _num(_FA, self._ask(cat, "FA;"))

@@ -12,7 +12,7 @@ from .meter import SegmentMeter
 from .panadapter import PanadapterView
 from .settings import Settings
 from .bands import BANDS, band_ft8, band_of, format_frequency, stepped
-from .link import KEYER_MODES, MESSAGE_MAX, MODES, RIT_MAX, RIT_STEPS
+from .link import KEYER_MODES, MESSAGE_MAX, MIC_GAIN_MAX, MIC_GAIN_MIN, MODES, RIT_MAX, RIT_STEPS
 
 CW_MODES = (3, 7)                            # CW and CWR
 BAND_NAMES = tuple(f"{name} m" for name, *_ in BANDS)
@@ -22,6 +22,7 @@ MODE_CODES = {name: code for code, name in MODES.items()}
 def _step_text(hz):
     return f"{hz // 1000} kHz" if hz >= 1000 else f"{hz} Hz"
 SWAP_MS = 300                            # how long a click on the other VFO waits for a second one
+SSB_MODES = (1, 2)                       # MD: LSB, USB
 SM_FULL = 80                                 # dB: the right end of the S-meter bar
 POLL_MS = 150
 NOTE_SECONDS = 6
@@ -215,6 +216,20 @@ class PanelView(ttk.Frame):
         self.keyer_box.pack(side="left")
         self.keyer_box.bind("<<ComboboxSelected>>", self._keyer_chosen)
         self.keyer_target = None                 # (mode, deadline): a request the radio has not shown yet
+        self.mic_box = ttk.Frame(ptt)                # USB and LSB only, where the keyer is in CW
+        ttk.Label(self.mic_box, text="Mic gain").pack(side="left")
+        minus = ttk.Button(self.mic_box, text="-", width=3, command=lambda: self.mic_step(-1))
+        minus.pack(side="left", padx=(8, 2))
+        self.mic_lbl = ttk.Label(self.mic_box, text="- dB", width=8, anchor="center", font=(mono, 13))
+        self.mic_lbl.pack(side="left")
+        plus = ttk.Button(self.mic_box, text="+", width=3, command=lambda: self.mic_step(1))
+        plus.pack(side="left", padx=2)
+        for w in (self.mic_lbl,):
+            w.bind("<MouseWheel>", lambda e: self.mic_step(1 if e.delta > 0 else -1))
+            w.bind("<Button-4>", lambda _e: self.mic_step(1))
+            w.bind("<Button-5>", lambda _e: self.mic_step(-1))
+        self.mic_buttons = (minus, plus)
+        self.mic_target = None                       # (dB, deadline): a request the radio has not shown yet
         self.ptt_btn = ttk.Button(ptt, text="TX", width=8, command=self.toggle_tx)
         self.ptt_btn.pack(side="right")
         self.ptt_btn.state(["disabled"])
@@ -599,6 +614,42 @@ class PanelView(ttk.Frame):
         except ValueError as e:
             self.note(str(e))
 
+    def _mic_now(self):
+        """The radio's mic gain, or the one just asked for until the radio shows it."""
+        gain = self.link.status().mic_gain
+        if self.mic_target is not None:
+            value, deadline = self.mic_target
+            if gain != value and time.monotonic() < deadline:
+                return value
+            self.mic_target = None
+        return gain
+
+    def mic_step(self, delta):
+        gain = self._mic_now()
+        if gain is None or self.link.status().tx:
+            return
+        value = max(MIC_GAIN_MIN, min(MIC_GAIN_MAX, gain + delta))
+        if value == gain:
+            return
+        try:
+            self.link.set_mic_gain(value)
+        except ValueError as e:
+            self.note(str(e))
+            return
+        self.mic_target = (value, time.monotonic() + 3.0)
+
+    def _show_mic(self, st):
+        if st.mode in SSB_MODES:
+            if not self.mic_box.winfo_manager():
+                self.mic_box.pack(side="left")
+        elif self.mic_box.winfo_manager():
+            self.mic_box.pack_forget()
+        gain = self._mic_now()
+        self.mic_lbl.config(text="- dB" if gain is None else f"{gain} dB")
+        usable = gain is not None and not st.tx
+        for b in self.mic_buttons:
+            b.state(["!disabled" if usable else "disabled"])
+
     def jump(self, band):
         self._tune(self.last_in_band.get(band) or band_ft8(band))
 
@@ -687,6 +738,7 @@ class PanelView(ttk.Frame):
             self.filter_lbl.config(text="-" if st.width_hz is None else f"{st.width_hz} Hz wide (the radio's own)")
         self.wpm_lbl.config(text="- WPM" if st.wpm is None else f"{st.wpm} WPM")
         self._show_keyer(st)
+        self._show_mic(st)
         if st.mode in CW_MODES:
             if not self.decode_box.winfo_manager():
                 self.decode_box.pack(fill="x", padx=12, pady=(0, 4), after=self.panadapter)
