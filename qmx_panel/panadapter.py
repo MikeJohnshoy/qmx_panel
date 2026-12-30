@@ -20,7 +20,7 @@ LABEL_H = 16
 WIDTH = 860                              # the starting width; the canvas then follows the window
 MIN_WIDTH, MAX_WIDTH = 400, 1800
 TRACE_H = 110
-FALL_H = 150
+FALL_H = 210
 STALE_S = 1.0                            # no frames for this long: say so
 RETRY_S = 2.5                            # wait this long before asking the radio or the capture again
 SPOT_HALF_HZ = (100, 250)                # SPOT searches at least and at most this far either side
@@ -81,6 +81,8 @@ class PanadapterView(ttk.Frame):
         ttk.Label(bar, text="volume", style="Muted.TLabel").pack(side="right")
         ttk.Checkbutton(bar, text="Listen", variable=self.listen,
                         command=self._listen_changed).pack(side="right", padx=(0, 12))
+        self.above = ttk.Frame(self)         # for the panel: rows right above the spectrum
+        self.above.pack(fill="x")
         self.canvas = tk.Canvas(self, width=WIDTH, height=LABEL_H + TRACE_H + FALL_H,
                                 bg=theme.INSET, highlightthickness=0)
         self.canvas.pack(fill="x", expand=True, pady=(4, 0))

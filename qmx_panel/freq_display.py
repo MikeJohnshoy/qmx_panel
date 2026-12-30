@@ -2,7 +2,8 @@
 digit and turn the mouse wheel, or click it and use the Up and Down keys (Left
 and Right move to another digit). Digits tune by their place value, so the
 digit under the pointer changes by 1, 10, 100 ... Hz and the rest carry.
-A double-click anywhere on the display calls on_open."""
+A double-click anywhere on the display calls on_open. With on_click, a click
+calls that instead of choosing a digit (the small line for the other VFO)."""
 import tkinter as tk
 import tkinter.font as tkfont
 
@@ -15,7 +16,7 @@ HINT_MS = 700
 
 
 class FreqDisplay(tk.Frame):
-    def __init__(self, master, on_step, font, on_open=None, **kw):
+    def __init__(self, master, on_step, font, on_open=None, on_click=None, **kw):
         kw.setdefault("padx", 14)
         super().__init__(master, bg=theme.INSET, **kw)
         # A font's line box leaves much more room above the digits than they need,
@@ -29,6 +30,9 @@ class FreqDisplay(tk.Frame):
                                                            height=self.cap + 2 * self.margin))
         self.on_step = on_step               # called with (place, direction)
         self.on_open = on_open
+        self.on_click = on_click
+        self.hint_text = HINT
+        self.color = None                    # None: the usual digit color
         self.hint = None                     # the hint window while it shows
         self.hint_wait = None
         self.font = font
@@ -46,6 +50,8 @@ class FreqDisplay(tk.Frame):
         if on_open:
             for w in (self, self.row):
                 self._bind_open(w)
+                if on_click:
+                    w.bind("<Button-1>", lambda _e: self.on_click(), add="+")
 
     def _bind_open(self, w):
         w.configure(cursor="hand2")
@@ -74,7 +80,7 @@ class FreqDisplay(tk.Frame):
         x, y = self.winfo_pointerxy()
         self.hint = tk.Toplevel(self)
         self.hint.wm_overrideredirect(True)
-        tk.Label(self.hint, text=HINT, bg=theme.TILE_HI, fg=theme.TEXT, padx=6, pady=2).pack()
+        tk.Label(self.hint, text=self.hint_text, justify="left", bg=theme.TILE_HI, fg=theme.TEXT, padx=6, pady=2).pack()
         self.hint.geometry(f"+{x + 14}+{y + 18}")
 
     def set(self, hz):
@@ -97,12 +103,15 @@ class FreqDisplay(tk.Frame):
             if place is not None:
                 lbl.bind("<Enter>", lambda _e, p=place: self._enter(p))
                 lbl.bind("<Leave>", lambda _e: self._enter(None))
-                lbl.bind("<Button-1>", lambda _e, p=place: self._pick(p))
+                if not self.on_click:
+                    lbl.bind("<Button-1>", lambda _e, p=place: self._pick(p))
                 lbl.bind("<MouseWheel>", lambda e, p=place: self.on_step(p, 1 if e.delta > 0 else -1))
                 lbl.bind("<Button-4>", lambda _e, p=place: self.on_step(p, 1))
                 lbl.bind("<Button-5>", lambda _e, p=place: self.on_step(p, -1))
             if self.on_open:
                 self._bind_open(lbl)
+            if self.on_click:
+                lbl.bind("<Button-1>", lambda _e: self.on_click(), add="+")
             self.labels.append((lbl, place))
         self._paint()
 
@@ -128,13 +137,18 @@ class FreqDisplay(tk.Frame):
         self.selected = min(max(cur + delta, min(places)), max(places))
         self._paint()
 
+    def set_color(self, color):
+        if color != self.color:
+            self.color = color
+            self._paint()
+
     def set_dim(self, dim):
         if dim != self.dim:
             self.dim = dim
             self._paint()
 
     def _paint(self):
-        rest = theme.DIM if self.dim else theme.TRACE
+        rest = self.color or (theme.DIM if self.dim else theme.TRACE)
         for lbl, place in self.labels:
             if place is not None and place == self.hover:
                 lbl.config(bg=theme.TILE_HI, fg=theme.TEXT)

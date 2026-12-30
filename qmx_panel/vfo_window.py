@@ -56,7 +56,7 @@ class VfoWindow(tk.Toplevel):
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.show(self.link.status())
         self.link.read_memories()
-        self._place(panel.vfo_disp[vfo])
+        self._place(panel.big_disp)
         self.after(50, self._focus)
 
     def _place(self, over):

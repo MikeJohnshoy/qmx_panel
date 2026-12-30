@@ -20,6 +20,7 @@ MODE_CODES = {name: code for code, name in MODES.items()}
 
 def _step_text(hz):
     return f"{hz // 1000} kHz" if hz >= 1000 else f"{hz} Hz"
+SWAP_MS = 300                            # how long a click on the other VFO waits for a second one
 SM_FULL = 80                                 # dB: the right end of the S-meter bar
 POLL_MS = 150
 NOTE_SECONDS = 6
@@ -61,23 +62,39 @@ class PanelView(ttk.Frame):
         self.mode_box.bind("<<ComboboxSelected>>", self._mode_chosen)
         middle = ttk.Frame(top)
         middle.pack(side="left", padx=14, anchor="n")
-        self.vfo_disp, self.vfo_name, self.vfo_use = {}, {}, {}
-        for r, name in enumerate("AB"):
-            head = ttk.Frame(middle)
-            head.grid(row=r, column=0, sticky="nw", pady=(0 if r == 0 else 3, 0), padx=(0, 6))
-            self.vfo_name[name] = ttk.Label(head, text=f"VFO {name}", font=(mono, 11, "bold"))
-            self.vfo_name[name].pack(anchor="e")
-            self.vfo_use[name] = ttk.Label(head, text="", style="Muted.TLabel", font=(mono, 11))
-            self.vfo_use[name].pack(anchor="e")
-            disp = FreqDisplay(middle, lambda place, d, v=name: self.digit_tune(v, place, d), font=(mono, 48, "bold"),
-                               on_open=lambda v=name: self.open_vfo(v))
-            disp.grid(row=r, column=1, sticky="w", pady=(0 if r == 0 else 3, 0))
-            self.vfo_disp[name] = disp
-            for w in (self.vfo_name[name], self.vfo_use[name]):
-                w.bind("<Double-Button-1>", lambda _e, v=name: self.open_vfo(v))
+        head = ttk.Frame(middle)             # the large display: the VFO received on
+        head.grid(row=0, column=0, sticky="nw", padx=(0, 6))
+        self.vfo_name = ttk.Label(head, text="VFO A", font=(mono, 11, "bold"))
+        self.vfo_name.pack(anchor="e")
+        self.vfo_use = ttk.Label(head, text="", style="Muted.TLabel", font=(mono, 11))
+        self.vfo_use.pack(anchor="e")
+        self.big_disp = FreqDisplay(middle, lambda place, d: self.digit_tune(self._rx_vfo(), place, d),
+                                    font=(mono, 48, "bold"), on_open=lambda: self.open_vfo(self._rx_vfo()))
+        self.big_disp.grid(row=0, column=1, sticky="w")
+        for w in (self.vfo_name, self.vfo_use):
+            w.bind("<Double-Button-1>", lambda _e: self.open_vfo(self._rx_vfo()))
 
-        keys = ttk.Frame(middle)
-        keys.grid(row=0, column=2, sticky="w", padx=(12, 0))
+        self.other_line = tk.Frame(middle, bg=theme.INSET, highlightthickness=1, cursor="hand2",
+                                   highlightbackground=theme.LINE, highlightcolor=theme.LINE)
+        self.other_line.grid(row=1, column=0, columnspan=2, sticky="new", pady=(4, 0))
+        self.other_name = tk.Label(self.other_line, text="B", width=5, font=(mono, 11, "bold"),
+                                   bg=theme.INSET, fg=theme.MUTED)
+        self.other_name.pack(side="left")
+        self.other_disp = FreqDisplay(self.other_line,
+                                      lambda place, d: self.digit_tune(self._other_vfo(), place, d),
+                                      font=(mono, 18, "bold"), on_click=self._other_clicked,
+                                      on_open=self._other_opened)
+        self.other_disp.pack(side="left")
+        for w in (self.other_line, self.other_name):
+            w.bind("<Button-1>", lambda _e: self._other_clicked())
+            w.bind("<Double-Button-1>", lambda _e: self._other_opened())
+        self.swap_wait = None                # the pending switch after a click on the small line
+        self.clicked_vfo = None              # (the VFO that line showed, the one before) at the click
+
+        right = ttk.Frame(middle)
+        right.grid(row=0, column=2, rowspan=2, sticky="nw", padx=(12, 0))
+        keys = ttk.Frame(right)
+        keys.pack(anchor="w")
         self.vfo_btns = {}
         for c, (key, text) in enumerate((("A", "VFO A"), ("B", "VFO B"), ("S", "Split"))):
             b = ttk.Button(keys, text=text, width=7, command=lambda v=key: self.choose_vfo(v))
@@ -88,19 +105,19 @@ class PanelView(ttk.Frame):
                                             ("Swap", self.link.swap_vfos))):
             ttk.Button(keys, text=text, width=7, command=action).grid(row=1, column=c, padx=2, sticky="ew")
 
-        rit = ttk.Frame(middle)
-        rit.grid(row=1, column=2, sticky="w", padx=(12, 0))
+        rit = ttk.Frame(right)
+        rit.pack(anchor="w", pady=(6, 0))
         self.rit_var = tk.BooleanVar(value=False)
         self.rit_check = ttk.Checkbutton(rit, text="RIT", variable=self.rit_var, command=self._rit_toggled)
         self.rit_check.pack(side="left")
+        minus = ttk.Button(rit, text="-", width=3, command=lambda: self.rit_step(-1))
+        minus.pack(side="left", padx=(8, 2))
         self.rit_lbl = tk.Label(rit, text="-", font=(mono, 18, "bold"), width=8, anchor="e",
                                 bg=theme.INSET, fg=theme.DIM, padx=6)
-        self.rit_lbl.pack(side="left", padx=(8, 6))
+        self.rit_lbl.pack(side="left", padx=2)
         for wheel, direction in (("<Button-4>", 1), ("<Button-5>", -1)):
             self.rit_lbl.bind(wheel, lambda _e, d=direction: self.rit_step(d))
         self.rit_lbl.bind("<MouseWheel>", lambda e: self.rit_step(1 if e.delta > 0 else -1))
-        minus = ttk.Button(rit, text="-", width=3, command=lambda: self.rit_step(-1))
-        minus.pack(side="left", padx=2)
         plus = ttk.Button(rit, text="+", width=3, command=lambda: self.rit_step(1))
         plus.pack(side="left", padx=2)
         clear = ttk.Button(rit, text="Clear", width=5, command=self.link.clear_rit)
@@ -126,35 +143,29 @@ class PanelView(ttk.Frame):
         self.event_seen = 0                  # the last event from the link that was shown
         self.winfo_toplevel().bind("<Escape>", self._escape, add="+")
 
-        row = ttk.Frame(self)
-        row.pack(fill="x", padx=12, pady=6)
-        self.cw_box = ttk.Frame(row)
-        self.cw_box.grid(row=0, column=0, sticky="w")
-        ttk.Label(self.cw_box, text="Keyer speed").pack(side="left")
-        ttk.Button(self.cw_box, text="-", width=3, command=lambda: self.wpm_step(-1)).pack(side="left", padx=(8, 2))
-        self.wpm_lbl = ttk.Label(self.cw_box, text="- WPM", width=8, anchor="center", font=(mono, 13))
-        self.wpm_lbl.pack(side="left")
-        ttk.Button(self.cw_box, text="+", width=3, command=lambda: self.wpm_step(1)).pack(side="left", padx=2)
-        ttk.Label(self.cw_box, text="Keyer", style="Muted.TLabel").pack(side="left", padx=(24, 6))
-        self.keyer_var = tk.StringVar(value="-")
-        self.keyer_box = ttk.Combobox(self.cw_box, textvariable=self.keyer_var, state="readonly", width=10,
-                                      values=list(KEYER_MODES))
-        self.keyer_box.pack(side="left")
-        self.keyer_box.bind("<<ComboboxSelected>>", self._keyer_chosen)
-        self.keyer_target = None                 # (mode, deadline): a request the radio has not shown yet
-        self.filter_btn = ttk.Button(self.cw_box, text="CW filter...", command=self.open_filter_popup)
-        self.filter_btn.pack(side="left", padx=(24, 8))
-        ttk.Label(row, text="Filter", style="Muted.TLabel").grid(row=0, column=1, padx=(24, 6))
-        self.filter_lbl = ttk.Label(row, text="-", font=(mono, 13))
-        self.filter_lbl.grid(row=0, column=2, sticky="w")
-        self.filter_map = None                   # made when the pop-up is open
-        self.filter_win = None
-
         self.panadapter = PanadapterView(self, link, self._tune, tune_rx=self._rx_to,
                                          listen_device=listen_device,
                                          spot_on=self.settings["spot"],
                                          spot_changed=lambda on: self.settings.set("spot", on))
         self.panadapter.pack(fill="x", padx=12, pady=4)
+
+        row = ttk.Frame(self.panadapter.above)      # S-meter and filter, right above the spectrum
+        row.pack(fill="x", pady=(4, 0))
+        ttk.Label(row, text="S-meter").pack(side="left")
+        self.sm_bar = ttk.Progressbar(row, maximum=SM_FULL, length=320,
+                                      style="Meter.Horizontal.TProgressbar")
+        self.sm_bar.pack(side="left", padx=8)
+        self.sm_lbl = ttk.Label(row, text="-", width=10, font=(mono, 13))
+        self.sm_lbl.pack(side="left")
+        self.tx_lbl = ttk.Label(row, text="", font=(mono, 13))
+        self.tx_lbl.pack(side="left", padx=16)
+        self.filter_lbl = ttk.Label(row, text="-", font=(mono, 13))
+        self.filter_lbl.pack(side="right")
+        ttk.Label(row, text="Filter", style="Muted.TLabel").pack(side="right", padx=(16, 6))
+        self.filter_btn = ttk.Button(row, text="CW filter...", command=self.open_filter_popup)
+        self.filter_btn.pack(side="right")
+        self.filter_map = None                   # made when the pop-up is open
+        self.filter_win = None
 
         self.send_box = ttk.Frame(self)             # CW text and macros, in CW and CWR
         line = ttk.Frame(self.send_box)
@@ -191,28 +202,27 @@ class PanelView(ttk.Frame):
         ttk.Button(self.decode_box, text="Clear", width=6, command=self._decode_clear).pack(side="left", anchor="n")
         self.decode_shown = ""
 
-        meters = ttk.Frame(self)
-        meters.pack(fill="x", padx=12, pady=2)
-        row = ttk.Frame(meters)
-        row.pack(fill="x")
-        ttk.Label(row, text="S-meter").pack(side="left")
-        self.sm_bar = ttk.Progressbar(row, maximum=SM_FULL, length=320,
-                                      style="Meter.Horizontal.TProgressbar")
-        self.sm_bar.pack(side="left", padx=8)
-        self.sm_lbl = ttk.Label(row, text="-", width=10, font=(mono, 13))
-        self.sm_lbl.pack(side="left")
-        self.tx_lbl = ttk.Label(row, text="", font=(mono, 13))
-        self.tx_lbl.pack(side="left", padx=16)
-
-        ptt = ttk.Frame(self)
-        ptt.pack(fill="x", padx=12, pady=2)
-        ttk.Checkbutton(ptt, text="Allow transmit", variable=self.allow_tx,
-                        command=self._allow_changed).pack(side="left")
+        ptt = ttk.Frame(self)                       # keyer on the left, transmit on the right
+        ptt.pack(fill="x", padx=12, pady=4)
+        self.cw_box = ttk.Frame(ptt)
+        self.cw_box.pack(side="left")
+        ttk.Label(self.cw_box, text="Keyer speed").pack(side="left")
+        ttk.Button(self.cw_box, text="-", width=3, command=lambda: self.wpm_step(-1)).pack(side="left", padx=(8, 2))
+        self.wpm_lbl = ttk.Label(self.cw_box, text="- WPM", width=8, anchor="center", font=(mono, 13))
+        self.wpm_lbl.pack(side="left")
+        ttk.Button(self.cw_box, text="+", width=3, command=lambda: self.wpm_step(1)).pack(side="left", padx=2)
+        ttk.Label(self.cw_box, text="Keyer", style="Muted.TLabel").pack(side="left", padx=(24, 6))
+        self.keyer_var = tk.StringVar(value="-")
+        self.keyer_box = ttk.Combobox(self.cw_box, textvariable=self.keyer_var, state="readonly", width=10,
+                                      values=list(KEYER_MODES))
+        self.keyer_box.pack(side="left")
+        self.keyer_box.bind("<<ComboboxSelected>>", self._keyer_chosen)
+        self.keyer_target = None                 # (mode, deadline): a request the radio has not shown yet
         self.ptt_btn = ttk.Button(ptt, text="TX", width=8, command=self.toggle_tx)
-        self.ptt_btn.pack(side="left", padx=10)
+        self.ptt_btn.pack(side="right")
         self.ptt_btn.state(["disabled"])
-        ttk.Label(ptt, text="Keys the transmitter. Use a dummy load for tests.",
-                  style="Muted.TLabel").pack(side="left")
+        ttk.Checkbutton(ptt, text="Allow transmit", variable=self.allow_tx,
+                        command=self._allow_changed).pack(side="right", padx=10)
 
         ttk.Label(self, textvariable=self.msg_var, style="Muted.TLabel").pack(anchor="w", padx=12, pady=(2, 0))
         self.tci_var = tk.StringVar()
@@ -251,6 +261,37 @@ class PanelView(ttk.Frame):
     def _rx_vfo(self):
         return "B" if self._vfo_now() == "B" else "A"
 
+    def _other_vfo(self):
+        return "A" if self._rx_vfo() == "B" else "B"
+
+    def _disp(self, vfo):
+        """The display now showing this VFO."""
+        return self.big_disp if vfo == self._rx_vfo() else self.other_disp
+
+    def _other_clicked(self):
+        """A click on the small line receives on that VFO. It waits a moment, so
+        that a double-click opens the window without switching. In split it does
+        nothing: that line is the transmit frequency."""
+        if self.swap_wait is not None:
+            return
+        self.clicked_vfo = (self._other_vfo(), self._vfo_now(), time.monotonic())
+        if self._vfo_now() != "S":
+            self.swap_wait = self.after(SWAP_MS, self._swap_to, self.clicked_vfo[0])
+
+    def _swap_to(self, vfo):
+        self.swap_wait = None
+        self.choose_vfo(vfo)
+
+    def _other_opened(self):
+        """A double-click: the window for the VFO the line showed at the first click."""
+        vfo, before, when = self.clicked_vfo or (self._other_vfo(), self._vfo_now(), 0.0)
+        if self.swap_wait is not None:
+            self.after_cancel(self.swap_wait)
+            self.swap_wait = None
+        elif time.monotonic() - when < 1.0 and self._vfo_now() != before:
+            self.choose_vfo(before)          # a slow double-click had switched already
+        self.open_vfo(vfo)
+
     def _shown(self, vfo):
         """A VFO's frequency as the panel shows it, or None."""
         if vfo in self.targets and time.monotonic() < self.targets[vfo][1]:
@@ -278,7 +319,7 @@ class PanelView(ttk.Frame):
             self.note(str(e))
             return str(e)
         self.targets[vfo] = (hz, time.monotonic() + 1.5)
-        self.vfo_disp[vfo].set(hz)
+        self._disp(vfo).set(hz)
 
     def digit_tune(self, vfo, place, direction):
         """A digit of a VFO's display was turned: tune by that digit's place value."""
@@ -365,7 +406,8 @@ class PanelView(ttk.Frame):
         self.filter_win = win
         win.bind("<Escape>", lambda _e: self._close_filter_popup())
         win.protocol("WM_DELETE_WINDOW", self._close_filter_popup)
-        x = self.filter_btn.winfo_rootx()
+        win.update_idletasks()
+        x = max(0, self.filter_btn.winfo_rootx() + self.filter_btn.winfo_width() - win.winfo_reqwidth())
         y = self.filter_btn.winfo_rooty() + self.filter_btn.winfo_height() + 4
         win.geometry(f"+{x}+{y}")
 
@@ -590,20 +632,28 @@ class PanelView(ttk.Frame):
             self.rit_step_var.set(_step_text(st.rit_step))
 
     def _show_vfos(self, st):
-        """Both VFOs; the one in use is bright, the unused one dim."""
+        """The VFO received on, large; the other on the line under it, which in
+        split is the transmit frequency."""
         if self.vfo_target and st.vfo == self.vfo_target[0]:
             self.vfo_target = None
         mode = self._vfo_now()
-        rx = self._rx_vfo()
-        tx = "B" if mode in ("B", "S") else "A"
-        for name, disp in self.vfo_disp.items():
-            read = st.vfo_a if name == "A" else st.vfo_b
+        rx, other = self._rx_vfo(), self._other_vfo()
+        split = mode == "S"
+        for name, read in (("A", st.vfo_a), ("B", st.vfo_b)):
             if name in self.targets and self.targets[name][0] == read:
                 del self.targets[name]
-            disp.set(self._shown(name))
-            used = [t for t, v in (("RX", rx), ("TX", tx)) if v == name]
-            disp.set_dim(not used)
-            self.vfo_use[name].config(text=" ".join(used))
+        self.big_disp.set(self._shown(rx))
+        self.other_disp.set(self._shown(other))
+        self.vfo_name.config(text=f"VFO {rx}")
+        self.vfo_use.config(text="RX" if split else "RX TX")
+        self.other_name.config(text=f"TX {other}" if split else other,
+                               fg=theme.AMBER if split else theme.MUTED)
+        self.other_disp.set_color(theme.AMBER if split else theme.MUTED)
+        edge = theme.AMBER if split else theme.LINE
+        if self.other_line.cget("highlightbackground") != edge:
+            self.other_line.config(highlightbackground=edge, highlightcolor=edge)
+        self.other_disp.hint_text = (("transmit frequency: wheel to adjust" if split else
+                                      "click: switch to this VFO") + "\ndouble-click: go to, presets")
         for key, b in self.vfo_btns.items():
             self._mark(b, st.vfo is not None and key == mode)
 
@@ -619,9 +669,12 @@ class PanelView(ttk.Frame):
         self._set_combo(self.band_var, self.band_box, f"{band} m" if band else "")
         self._set_combo(self.mode_var, self.mode_box, MODES.get(st.mode, ""))
         if st.mode in CW_MODES:
-            self.cw_box.grid()
-        else:
-            self.cw_box.grid_remove()
+            if not self.cw_box.winfo_manager():
+                self.cw_box.pack(side="left")
+                self.filter_btn.pack(side="right")
+        elif self.cw_box.winfo_manager():
+            self.cw_box.pack_forget()
+            self.filter_btn.pack_forget()
         if self.filter_map is not None:
             self.filter_map.set_current(st.cw_passband, st.cw_center)
         self._check_filter(st)
