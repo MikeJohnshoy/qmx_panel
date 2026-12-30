@@ -426,7 +426,7 @@ class ServerAudioTests(unittest.TestCase):
         self.players[0].played = 10 ** 6
         time.sleep(0.4)
         quiet = ("FA", "FB", "FR", "SP", "MD", "TQ", "SM", "KS", "FW", "PC", "SW", ";", "", "ID", "MMCW|CW passband",
-                 "MMCW|CW center", "MMCW|CW offset", "MMCW|CW Keyer|Keyer mode", "TB", "Q9", "IF", "RR", "RT", "KY")
+                 "MMCW|CW center", "MMCW|CW offset", "MMCW|CW Keyer|Keyer mode", "MMSSB|Microphone|Gain", "TB", "Q9", "IF", "RR", "RT", "KY")
         sent = [x for x in self.radio.cat_log if x not in quiet and not (x.startswith(("MMPresets|", "MMMessages|")) and "=" not in x)]
         self.assertEqual(sorted(set(sent)), ["RX", "TX"])
         c.close()

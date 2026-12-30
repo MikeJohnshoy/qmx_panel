@@ -28,7 +28,8 @@ class FakeQMX:
         self.rit_on = False
         self.rit_relative = False          # "CAT RU and RD": RU and RD move the offset instead of setting it
         self.if_format = True              # False: IF is not understood
-        self.mm = {"cw|cw passband": "300", "cw|cw center": "700", "cw|cw keyer|keyer mode": "Ultimatic"}   # menu rows by lower-case path
+        self.mm = {"cw|cw passband": "300", "cw|cw center": "700", "cw|cw keyer|keyer mode": "Ultimatic",
+                   "ssb|microphone|gain": "50"}   # menu rows by lower-case path
         for n in range(1, 17):
             self.mm[f"presets|preset {n}"] = "7034700" if n == 1 else "0"
         for n in range(1, 13):

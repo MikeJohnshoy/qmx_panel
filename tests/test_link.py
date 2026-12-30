@@ -284,6 +284,31 @@ class DecodedCwTests(unittest.TestCase):
         self.assertFalse(ALLOWED.fullmatch("TB;"))
 
 
+class MicGainTests(unittest.TestCase):
+    def test_mic_gain_is_read_and_set_and_applied(self):
+        f = Fake()
+        link = started(f)
+        try:
+            self.assertTrue(wait_for(lambda: link.status().mic_gain == 50))
+            link.set_mic_gain(53)
+            self.assertTrue(wait_for(lambda: link.status().mic_gain == 53))
+        finally:
+            link.stop()
+        self.assertIn(("SSB|Microphone|Gain", "53"), f.mm_sets)
+        self.assertIn("MU", f.cat_log)
+
+    def test_mic_gain_outside_the_range_is_not_sent(self):
+        link = started(Fake())
+        try:
+            for bad in (-1, 81):
+                with self.assertRaises(ValueError):
+                    link.set_mic_gain(bad)
+        finally:
+            link.stop()
+        self.assertFalse(ALLOWED.fullmatch("MMSSB|Microphone|Gain=81;"))
+        self.assertFalse(ALLOWED.fullmatch("MMSSB|Microphone|Compression=5;"))
+
+
 class KeyerModeTests(unittest.TestCase):
     def test_keyer_mode_is_read_and_set(self):
         f = Fake()
