@@ -19,32 +19,35 @@ checked: the transmit frequency in split. JTDX is untried.
     py -m pip install -r requirements.txt     (once, and after an update that adds a package)
     py -m qmx_panel                           (or: py -m qmx_panel --port COM3)
 
-- **VFO A and B:** VFO A is above VFO B. The one in use is bright and the other
-  dim, with RX and TX beside them. **VFO A**, **VFO B** and **Split** choose the
-  radio's VFO mode (in split you receive on A and transmit on B), **A to B** and
-  **B to A** copy a frequency, and **Swap** exchanges them. Either display can be
-  tuned by its digits, and a double-click on one opens its window (below). Band and
-  clicks on the panadapter tune the receive VFO. RIT is greyed in split, where the radio ignores it. In split the panadapter
-  is centered on VFO A with a green line, and an amber TX line marks VFO B when it
-  is within the span.
+- **VFO A and B:** one large display shows the VFO you receive on, with RX and TX
+  beside its name. The other VFO is on the small line under it. Click that line to
+  switch to it. **VFO A**, **VFO B** and **Split** choose the radio's VFO mode, **A
+  to B** and **B to A** copy a frequency, and **Swap** exchanges them. Both
+  frequencies can be tuned by their digits with the wheel. In split you receive on A
+  and transmit on B: the small line is amber and reads **TX B**, and clicking it does
+  nothing. Band and clicks on the panadapter tune the receive VFO. RIT is greyed in
+  split, where the radio ignores it. In split the panadapter is centered on VFO A
+  with a green line, and an amber TX line marks VFO B when it is within the span.
 - Band and mode are drop-down lists left of the frequency. The **Pwr** button at
   top right has a green lamp while the radio answers, with RX or TX under it. Press
   it and confirm to stop transmitting, shut down audio and TCI, switch the radio
   off (`PS0;`) and close the panel. CAT cannot switch the radio on again: use its
   power knob. Closing the window leaves the radio on.
-- Shows an S-meter bar (the radio's `SM` reading in dB, 0 to 80) and, while
-  transmitting, power and SWR. It polls the radio over CAT about 5 times a second.
+- The S-meter bar (the radio's `SM` reading in dB, 0 to 80) is right above the
+  spectrum, with power and SWR beside it while transmitting. In CW and CWR the
+  **CW filter...** button is at the right of the same row. The panel polls the
+  radio over CAT about 5 times a second.
 - Tune a digit of the frequency display on its own: point at a digit and turn the
   mouse wheel (the digit under the pointer changes by 1, 10, 100 ... Hz and the rest
   carry), or click a digit and use the Up and Down keys (Left and Right pick another
   digit). Every place down to 1 Hz can be tuned, and a click on the panadapter
   tunes to a signal.
-- **Double-click VFO A or B** for that VFO's window. **Go to** takes kHz or MHz:
-  type it and press Enter. Below are the radio's 16 frequency presets:
-  double-click one to load it into that VFO, or select one and **Save VFO A** (or
-  **B**) **here**, which asks first. Loading or going to a frequency closes the
-  window, and so does Escape, which also stops CW.
-- RIT: the box switches it on and off and the display shows the offset in Hz.
+- **Double-click the large display or the small line** for that VFO's window. **Go
+  to** takes kHz or MHz: type it and press Enter. Below are the radio's 16 frequency
+  presets: double-click one to load it into that VFO, or select one and **Save VFO
+  A** (or **B**) **here**, which asks first. Loading or going to a frequency closes
+  the window, and so does Escape, which also stops CW.
+- RIT: the box switches it on and off and the offset in Hz is shown between - and +.
   - and + (or the mouse wheel over the offset) move it by the RIT step (1 Hz,
   10 Hz, 100 Hz, 500 Hz or 1 kHz, the radio's `RR` setting); "Clear" sets it to
   zero and RIT off (`RC`). The offset reaches 9999 Hz either way. The panel reads
@@ -58,15 +61,17 @@ checked: the transmit frequency in split. JTDX is untried.
   The audio for Listen and TCI follows the RIT. TCI clients see RIT as off.
 - Choosing a band returns to the last frequency used on it, or to its FT8
   frequency (160 m to 6 m). Modes: LSB, USB, CW, AM, DIGI, CWR.
-- In CW and CWR the keyer speed (- and +, `KS`, 5 to 60 WPM, the panel's own limit),
-  the keyer mode (a drop-down: Iambic A, Iambic B, Ultimatic or Straight, the radio's
-  `CW Keyer` menu row, set with `MM` and `MU`) and a "CW filter..." button appear. The button opens the filter map: a dot for each
-  of the QMX+'s 54 CW filters (passband down, center across; the table is in the design
-  study). Click a dot and the window closes. The panel sets the CW passband and then
-  the CW center through the radio's `MM` menu command and applies them with `MU`.
-  Only those two rows can be set this way. The chosen filter stays shown beside the
-  keyer speed ("Filter 300 Hz centered on 700 Hz"); in other modes that place shows
-  the radio's own filter width (`FW`), read only.
+- In CW and CWR the keyer speed (- and +, `KS`, 5 to 60 WPM, the panel's own limit)
+  and the keyer mode (a drop-down: Iambic A, Iambic B, Ultimatic or Straight, the
+  radio's `CW Keyer` menu row, set with `MM` and `MU`) are on the bottom row, beside
+  **Allow transmit** and **TX**, and the **CW filter...** button is above the
+  spectrum. The button opens the filter map: a dot for each of the QMX+'s 54 CW
+  filters (passband down, center across; the table is in the design study). Click a
+  dot and the window closes. The panel sets the CW passband and then the CW center
+  through the radio's `MM` menu command and applies them with `MU`. Only those two
+  rows can be set this way. The chosen filter stays shown above the spectrum
+  ("Filter 300 Hz centered on 700 Hz"); in other modes that place shows the radio's
+  own filter width (`FW`), read only.
 - In CW and CWR a "CW decode" box under the panadapter shows the text the QMX+ decodes
   (the radio's `TB` command; the panel reads it about every cycle while receiving, since
   the radio's buffer holds 40 characters and drops more). The box keeps the newest 600
