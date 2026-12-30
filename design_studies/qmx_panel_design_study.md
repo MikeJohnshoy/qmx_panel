@@ -77,11 +77,14 @@ the digital-mode audio comes from qmx_panel's demodulator.
 
 ## 3a. The window
 
-- **Radio tab:** the radio's front panel. Band and mode left of VFO A over VFO B
-  (the one in use bright, the other dim); VFO A, VFO B, Split, A to B, B to A, Swap
-  beside A and RIT beside B; Pwr top right with RX/TX under it; keyer speed, keyer mode, CW filter; the
-  panadapter; CW decode; S-meter; Allow transmit and TX. Pwr asks once, then unkeys,
-  stops audio and TCI, restores the radio's USB audio, sends `PS0;` and closes.
+- **Radio tab:** the radio's front panel. Band and mode left of one large display
+  (the receive VFO) with the other VFO on a small line under it, which is clicked
+  to switch and in split turns amber as the transmit frequency; VFO A, VFO B,
+  Split, A to B, B to A, Swap and RIT to the right; Pwr top right with RX/TX under
+  it; the panadapter controls; S-meter and CW filter right above the spectrum; CW
+  decode and send; keyer speed and mode, Allow transmit and TX at the bottom. Pwr
+  asks once, then unkeys, stops audio and TCI, restores the radio's USB audio,
+  sends `PS0;` and closes.
 - **Terminal tab:** the radio's own menus, for every radio setting.
 - **Extensions tab:** what the radio cannot hold, saved in
   `.qmx_panel/settings.json`: sound devices (saved by name, restored at start), the
@@ -109,10 +112,11 @@ in the menus (CW passband, CW center, keyer mode, sidetone volume) is edited
 through the terminal path, with CAT paused. A control the radio has no
 equivalent for is left out or shown read-only. Tuning is by the digits of
 the frequency display, the VFO window, and clicks on the panadapter.
-- **VFO window** (`vfo_window.py`): a double-click on a VFO display or its name
-  opens Go to and the 16 presets for that VFO, so either VFO can be set directly.
-  It keeps the Radio tab clear of things used occasionally; a hint on hover says
-  it is there.
+- **VFO window** (`vfo_window.py`): a double-click on the large display or the
+  small line opens Go to and the 16 presets for the VFO it shows, so either VFO can
+  be set directly. It keeps the Radio tab clear of things used occasionally; a hint
+  on hover says it is there. A click on the small line waits 0.3 s for a second
+  one, so a double-click does not switch VFOs.
 
 ## 4a. CW filters
 
