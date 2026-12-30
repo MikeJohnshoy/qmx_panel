@@ -75,6 +75,12 @@ checked: the transmit frequency in split. JTDX is untried.
   rows can be set this way. The chosen filter stays shown above the spectrum
   ("Filter 300 Hz centered on 700 Hz"); in other modes that place shows the radio's
   own filter width (`FW`), read only.
+- In USB and LSB a **Mic gain** control takes the keyer's place on the bottom row:
+  the radio's `SSB` > `Microphone` > `Gain` row, in dB, set with `MM` and `MU` in
+  1 dB steps from 0 to 80 (the panel's own range). Use - and + or the mouse wheel
+  over the value. It is greyed while transmitting, and shows "- dB" if the radio
+  gives no value. It acts on a microphone plugged into the radio; the panel does not
+  send the PC's microphone. Not yet tried on the radio.
 - In CW and CWR a "CW decode" box under the panadapter shows the text the QMX+ decodes
   (the radio's `TB` command; the panel reads it about every cycle while receiving, since
   the radio's buffer holds 40 characters and drops more). The box keeps the newest 600
@@ -108,7 +114,7 @@ checked: the transmit frequency in split. JTDX is untried.
   playing, so turn one of them down. This is also the audio TCI clients receive.
 - "Allow transmit" must be ticked before the TX button works. Opening the Terminal
   tab, closing the window or unticking it sends RX.
-- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX`, `RX`, `MU`, `Q9 0;`, `Q9 1;`, the RIT commands `RT`, `RC`, `RR`, `RU` and `RD`, `FB` and `FR` (the VFOs), `KY` (CW text), `PS0` (the Pwr button) and `MM` sets of the CW passband, CW center and keyer mode, and, when you save, of one preset or message.
+- The panel sends only `FA`, `MD`, `KS`, `BU`, `BD`, `TX`, `RX`, `MU`, `Q9 0;`, `Q9 1;`, the RIT commands `RT`, `RC`, `RR`, `RU` and `RD`, `FB` and `FR` (the VFOs), `KY` (CW text), `PS0` (the Pwr button) and `MM` sets of the CW passband, CW center, keyer mode and SSB mic gain, and, when you save, of one preset or message.
 - Opening the Terminal tab releases the serial port for it; the panel takes it
   back when you leave.
 
