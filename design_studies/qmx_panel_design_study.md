@@ -83,7 +83,7 @@ the digital-mode audio comes from qmx_panel's demodulator.
   Split, A → B, B → A, Swap and RIT to the right (RIT is
   on when its offset is not zero; a click on the offset clears it); Pwr top right with RX/TX under
   it; the panadapter controls; segmented S-meter and CW filter right above the spectrum; CW
-  decode and send; keyer speed and mode, Allow transmit and TX at the bottom. Pwr
+  decode and send; keyer speed and mode (mic gain in their place in USB and LSB), Allow transmit and TX at the bottom. Pwr
   asks once, then unkeys, stops audio and TCI, restores the radio's USB audio,
   sends `PS0;` and closes.
 - **Terminal tab:** the radio's own menus, for every radio setting.
@@ -103,6 +103,7 @@ the digital-mode audio comes from qmx_panel's demodulator.
 | CW decode | The QMX's own decoder, read with `TB;` |
 | FT8 transmit | WSJT-X audio from TCI, played into the QMX USB audio input |
 | RIT | `RT` on/off, `RU` and `RD` offset (set or move it, by the "CAT RU and RD" setting), `RC` clear, `RR` step, offset and state read from `IF` |
+| SSB mic gain | `MM` `SSB\|Microphone\|Gain`, applied with `MU`; not offered while transmitting. Untried on the radio |
 | S-meter, power, SWR | `SM`, `PC`, `SW` |
 | Volume | PC volume for the speakers; `AG` for the QMX gain (0.25 dB units, `AG0144;` is 36 dB) |
 
