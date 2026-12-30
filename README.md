@@ -22,7 +22,7 @@ checked: the transmit frequency in split. JTDX is untried.
 - **VFO A and B:** one large display shows the VFO you receive on, with RX and TX
   beside its name. The other VFO is on the small line under it. Click that line to
   switch to it. **VFO A**, **VFO B** and **Split** choose the radio's VFO mode, **A
-  to B** and **B to A** copy a frequency, and **Swap** exchanges them. Both
+  → B** and **B → A** copy a frequency, and **Swap** exchanges them. Both
   frequencies can be tuned by their digits with the wheel. In split you receive on A
   and transmit on B: the small line is amber and reads **TX B**, and clicking it does
   nothing. Band and clicks on the panadapter tune the receive VFO. RIT is greyed in
@@ -33,7 +33,8 @@ checked: the transmit frequency in split. JTDX is untried.
   it and confirm to stop transmitting, shut down audio and TCI, switch the radio
   off (`PS0;`) and close the panel. CAT cannot switch the radio on again: use its
   power knob. Closing the window leaves the radio on.
-- The S-meter bar (the radio's `SM` reading in dB, 0 to 80) is right above the
+- The S-meter, a bar of 16 segments for 0 to 80 dB with the radio's `SM` reading
+  beside it (not calibrated), is right above the
   spectrum, with power and SWR beside it while transmitting. In CW and CWR the
   **CW filter...** button is at the right of the same row. The panel polls the
   radio over CAT about 5 times a second.
@@ -47,17 +48,19 @@ checked: the transmit frequency in split. JTDX is untried.
   presets: double-click one to load it into that VFO, or select one and **Save VFO
   A** (or **B**) **here**, which asks first. Loading or going to a frequency closes
   the window, and so does Escape, which also stops CW.
-- RIT: the box switches it on and off and the offset in Hz is shown between - and +.
-  - and + (or the mouse wheel over the offset) move it by the RIT step (1 Hz,
-  10 Hz, 100 Hz, 500 Hz or 1 kHz, the radio's `RR` setting); "Clear" sets it to
-  zero and RIT off (`RC`). The offset reaches 9999 Hz either way. The panel reads
+- RIT: the offset in Hz is shown between - and +. RIT is on whenever it is not
+  zero; there is no on/off box. - and + (or the mouse wheel over the offset) move it
+  by the RIT step (1 Hz,
+  10 Hz, 100 Hz, 500 Hz or 1 kHz, the radio's `RR` setting); a click on
+  the offset sets it to zero, which is RIT off (`RC`). The offset reaches 9999 Hz either way. The panel
+  reads
   it from the radio's `IF` reply. The radio's "CAT RU and RD" setting makes `RU`
   and `RD` either set the offset or move it; the panel finds out which the first
   time you change the RIT, with two 1 Hz steps. If it cannot read `IF` it says so
   and leaves RIT alone. The panadapter stays centered on the dial, where you
   transmit: the amber line and the frequency labels do not move, and a green line
   marked RX shows the receive frequency with the passband band around it. Clicking
-  a signal with RIT on sets the RIT to it and leaves the transmit frequency alone.
+  a signal while RIT is not zero sets the RIT to it and leaves the transmit frequency alone.
   The audio for Listen and TCI follows the RIT. TCI clients see RIT as off.
 - Choosing a band returns to the last frequency used on it, or to its FT8
   frequency (160 m to 6 m). Modes: LSB, USB, CW, AM, DIGI, CWR.
@@ -90,7 +93,7 @@ checked: the transmit frequency in split. JTDX is untried.
   receive passband. Click a signal to tune to it. With **SPOT** ticked, a click
   in CW or CWR finds the exact frequency of the signal there (searching 100 to 250 Hz
   either side, depending on the span) and tunes to it, so it is heard at your CW pitch;
-  with RIT on it sets the RIT instead. It needs about 2 seconds of audio since the last
+  while RIT is not zero it sets the RIT instead. It needs about 2 seconds of audio since the last
   retune, and says "listening..." while it waits. With no clear signal there it tunes to
   the click. The tick is remembered. SPOT is not yet tried on the radio. This needs the `sounddevice`
   package and the QMX recording device at 2 channels, 48000 Hz.
