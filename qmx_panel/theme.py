@@ -51,8 +51,6 @@ def setup_style(root):
     s.configure("TButton", background=TILE, foreground=TEXT, padding=(10, 6),
                 font=(ui, 11, "bold"), borderwidth=1, focusthickness=0)
     s.map("TButton", background=[("active", TILE_HI), ("disabled", PANEL)])
-    s.configure("Meter.Horizontal.TProgressbar", troughcolor=INSET, background=ACCENT,
-                bordercolor=INSET, lightcolor=ACCENT, darkcolor=ACCENT)
     s.configure("TCombobox", fieldbackground=TILE, background=TILE, foreground=TEXT,
                 arrowcolor=TEXT, selectbackground=TILE, selectforeground=TEXT)
     s.map("TCombobox", fieldbackground=[("readonly", TILE)], foreground=[("readonly", TEXT)],

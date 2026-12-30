@@ -279,7 +279,7 @@ class PanadapterView(ttk.Frame):
 
     def _go(self, hz, st):
         """Tune so that the signal at hz is heard."""
-        if st.rit_on and st.vfo != "S" and self.tune_rx is not None:
+        if self._rit(st) and self.tune_rx is not None:
             self.tune_rx(hz)             # RIT on: listen to the signal, the transmit frequency stays
         else:
             self.tune(hz)

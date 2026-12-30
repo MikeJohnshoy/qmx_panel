@@ -8,6 +8,7 @@ from . import filters, macros, theme
 from .filter_map import FilterMap
 from .freq_display import FreqDisplay
 from .vfo_window import VfoWindow
+from .meter import SegmentMeter
 from .panadapter import PanadapterView
 from .settings import Settings
 from .bands import BANDS, band_ft8, band_of, format_frequency, stepped
@@ -100,34 +101,31 @@ class PanelView(ttk.Frame):
             b = ttk.Button(keys, text=text, width=7, command=lambda v=key: self.choose_vfo(v))
             b.grid(row=0, column=c, padx=2, pady=(0, 4), sticky="ew")
             self.vfo_btns[key] = b
-        for c, (text, action) in enumerate((("A to B", lambda: self.link.copy_vfo("A")),
-                                            ("B to A", lambda: self.link.copy_vfo("B")),
+        for c, (text, action) in enumerate((("A \u2192 B", lambda: self.link.copy_vfo("A")),
+                                            ("B \u2192 A", lambda: self.link.copy_vfo("B")),
                                             ("Swap", self.link.swap_vfos))):
             ttk.Button(keys, text=text, width=7, command=action).grid(row=1, column=c, padx=2, sticky="ew")
 
         rit = ttk.Frame(right)
         rit.pack(anchor="w", pady=(6, 0))
-        self.rit_var = tk.BooleanVar(value=False)
-        self.rit_check = ttk.Checkbutton(rit, text="RIT", variable=self.rit_var, command=self._rit_toggled)
-        self.rit_check.pack(side="left")
+        ttk.Label(rit, text="RIT", style="Muted.TLabel").pack(side="left")
         minus = ttk.Button(rit, text="-", width=3, command=lambda: self.rit_step(-1))
         minus.pack(side="left", padx=(8, 2))
-        self.rit_lbl = tk.Label(rit, text="-", font=(mono, 18, "bold"), width=8, anchor="e",
+        self.rit_lbl = tk.Label(rit, cursor="hand2", text="-", font=(mono, 18, "bold"), width=8, anchor="e",
                                 bg=theme.INSET, fg=theme.DIM, padx=6)
         self.rit_lbl.pack(side="left", padx=2)
+        self.rit_lbl.bind("<Button-1>", lambda _e: self.rit_clear())
         for wheel, direction in (("<Button-4>", 1), ("<Button-5>", -1)):
             self.rit_lbl.bind(wheel, lambda _e, d=direction: self.rit_step(d))
         self.rit_lbl.bind("<MouseWheel>", lambda e: self.rit_step(1 if e.delta > 0 else -1))
         plus = ttk.Button(rit, text="+", width=3, command=lambda: self.rit_step(1))
         plus.pack(side="left", padx=2)
-        clear = ttk.Button(rit, text="Clear", width=5, command=self.link.clear_rit)
-        clear.pack(side="left", padx=(4, 2))
         self.rit_step_var = tk.StringVar(value="100 Hz")
         self.rit_step_box = ttk.Combobox(rit, textvariable=self.rit_step_var, state="readonly", width=7,
                                          values=[_step_text(h) for h in RIT_STEPS.values()])
         self.rit_step_box.pack(side="left", padx=(4, 0))
         self.rit_step_box.bind("<<ComboboxSelected>>", self._rit_step_chosen)
-        self.rit_buttons = (self.rit_check, minus, plus, clear)
+        self.rit_buttons = (minus, plus)
         self.rit_target = None                   # (offset, deadline): a RIT request the radio has not shown yet
 
         power = ttk.Frame(top)
@@ -152,8 +150,7 @@ class PanelView(ttk.Frame):
         row = ttk.Frame(self.panadapter.above)      # S-meter and filter, right above the spectrum
         row.pack(fill="x", pady=(4, 0))
         ttk.Label(row, text="S-meter").pack(side="left")
-        self.sm_bar = ttk.Progressbar(row, maximum=SM_FULL, length=320,
-                                      style="Meter.Horizontal.TProgressbar")
+        self.sm_bar = SegmentMeter(row, SM_FULL)
         self.sm_bar.pack(side="left", padx=8)
         self.sm_lbl = ttk.Label(row, text="-", width=10, font=(mono, 13))
         self.sm_lbl.pack(side="left")
@@ -330,20 +327,30 @@ class PanelView(ttk.Frame):
 
     # ---- RIT
     def _rit_now(self):
-        """(offset, on) as the panel shows them: a request not yet confirmed counts."""
+        """(offset, on) as the panel shows them: a request not yet confirmed counts.
+        RIT is on only with an offset other than zero."""
         st = self.link.status()
         if self.rit_target and time.monotonic() < self.rit_target[1]:
-            return self.rit_target[0], True
+            return self.rit_target[0], self.rit_target[0] != 0
         self.rit_target = None
-        return st.rit_hz or 0, bool(st.rit_on)
+        offset = st.rit_hz or 0
+        return offset, bool(st.rit_on) and offset != 0
 
     def _set_rit(self, hz):
         try:
-            self.link.set_rit(hz)
+            if hz:
+                self.link.set_rit(hz)
+            else:
+                self.link.clear_rit()
         except ValueError as e:
             self.note(str(e))
             return
         self.rit_target = (hz, time.monotonic() + 1.5)
+
+    def rit_clear(self):
+        """A click on the RIT value: zero, which is RIT off."""
+        if self._vfo_now() != "S":
+            self._set_rit(0)
 
     def _rx_to(self, rx_hz):
         """Listen at this frequency: the RIT offset from the VFO (the VFO stays where it is)."""
@@ -375,9 +382,6 @@ class PanelView(ttk.Frame):
             self.link.set_rit_step(self.rit_step_hz)
         except ValueError as e:
             self.note(str(e))
-
-    def _rit_toggled(self):
-        self.link.set_rit_on(self.rit_var.get())
 
     def _band_chosen(self, _e):
         self.jump(self.band_var.get().split()[0])
@@ -626,8 +630,6 @@ class PanelView(ttk.Frame):
         self.rit_step_box.state(["disabled"] if split else ["!disabled", "readonly"])
         self.rit_lbl.config(text="-" if st.rit_hz is None else f"{offset:+d} Hz",
                             fg=theme.RIT_GREEN if on and not split else theme.DIM)
-        if self.rit_var.get() != on:
-            self.rit_var.set(on)
         if st.rit_step is not None and _step_text(st.rit_step) != self.rit_step_var.get():
             self.rit_step_var.set(_step_text(st.rit_step))
 
@@ -698,7 +700,7 @@ class PanelView(ttk.Frame):
         self.state_lbl.config(text="TX" if st.tx else "RX" if st.tx is not None else "",
                               fg=theme.TX_RED if st.tx else theme.RIT_GREEN)
         self.ptt_btn.config(text="Unkey" if st.tx else "TX")
-        self.sm_bar["value"] = min(max(st.sm or 0, 0), SM_FULL)
+        self.sm_bar.set(st.sm)
         self.sm_lbl.config(text="-" if st.sm is None else f"{st.sm} dB")
         if st.tx:
             p = "-" if st.power_w is None else f"{st.power_w:.1f} W"

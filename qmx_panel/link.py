@@ -389,6 +389,8 @@ class RadioLink:
 
     def clear_rit(self):
         """RC: the offset to zero and RIT off."""
+        with self._lock:
+            self._pending_rit = None
         self.send("RC;")
 
     def set_rit_step(self, hz):
