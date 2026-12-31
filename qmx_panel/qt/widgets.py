@@ -12,10 +12,16 @@ PLACEHOLDER = "-.---.---"
 HINT = "double-click: go to, presets"
 
 
+def plain(text):
+    """text as a button shows it: a lone "&" would make a keyboard shortcut (Alt
+    and the next letter), which for a macro button would transmit."""
+    return text.replace("&", "&&")
+
+
 def button(text, on_click=None, width=None):
     """A button that never takes the keyboard, so Space or Enter cannot press it
     (or key the transmitter) by accident."""
-    b = QPushButton(text)
+    b = QPushButton(plain(text))
     b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     b.setAutoDefault(False)
     if width:

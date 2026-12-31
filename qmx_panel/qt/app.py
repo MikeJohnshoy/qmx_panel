@@ -1,6 +1,5 @@
-"""The Qt window. It has the Radio tab; the Terminal and Extensions tabs are
-not in it yet. What was saved on the Extensions tab is used from the same
-settings file."""
+"""The Qt window: the Radio and Extensions tabs. The Terminal tab is not in it
+yet."""
 import argparse
 import sys
 from pathlib import Path
@@ -11,8 +10,9 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QTabWidget
 from ..link import RadioLink
 from ..radio import qmx_ports
 from ..settings import DEVICE_KEYS, Settings
-from ..startup import device_lists, missing_devices, restore_saved_volume
+from ..startup import missing_devices
 from ..tci import TciServer, qmx_tx_player
+from .extensions import ExtensionsView
 from .panel import PanelView
 from .style import SHEET, ui
 from .widgets import label
@@ -40,17 +40,42 @@ class Window(QMainWindow):
                                listen_device=self.devices["listen_device"], settings=self.settings)
         self.panel.radio.capture.choice = self.devices["iq_device"]
 
+        self.ext = ExtensionsView(self.settings, self.apply_device, self.apply_tci)
         tabs = QTabWidget()
         tabs.addTab(self.panel, "Radio")
-        for name in ("Terminal", "Extensions"):
-            note = label(f"The {name} tab is not ported to Qt yet. It is on the main branch.", muted=True)
-            note.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            tabs.addTab(note, name)
+        note = label("The Terminal tab is not ported to Qt yet. It is on the main branch.", muted=True)
+        note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        tabs.addTab(note, "Terminal")
+        tabs.addTab(self.ext, "Extensions")
+        tabs.currentChanged.connect(self.tab_changed)
         self.setCentralWidget(tabs)
         self.volume = {"connected": False, "tries": 0}
         self.volume_timer = QTimer(self)
         self.volume_timer.timeout.connect(self.watch_volume)
+        self.tci_timer = QTimer(self)
+        self.tci_timer.timeout.connect(self.show_tci)
         QTimer.singleShot(200, self.at_start)
+
+    def tab_changed(self, _index):
+        if self.centralWidget().currentWidget() is self.ext:
+            self.ext.load_devices()
+            self.ext.show_volume()
+
+    def apply_device(self, key, name):
+        self.devices[key] = name
+        if key == "iq_device":
+            self.panel.radio.set_capture_device(name)
+        elif key == "listen_device":
+            self.panel.radio.set_listen_device(name)
+
+    def apply_tci(self):
+        self.args.tci_port = self.args.tci_bind = None  # the choice on the tab replaces the command line
+        self.stop_tci()
+        self.start_tci()
+        self.show_tci()
+
+    def show_tci(self):
+        self.ext.tci_lbl.setText(self.panel.tci.describe() if self.panel.tci else self.panel.tci_text)
 
     def start_tci(self):
         on = self.settings["tci_enabled"] if self.args.tci_port is None else self.args.tci_port != 0
@@ -75,10 +100,13 @@ class Window(QMainWindow):
     def at_start(self):
         if self.closed:
             return
-        told = missing_devices(self.settings, device_lists())
+        told = missing_devices(self.settings, self.ext.load_devices())
         if told:
+            self.ext.note("\n".join(told))
             self.panel.note("; ".join(told))
         self.start_tci()
+        self.show_tci()
+        self.tci_timer.start(1000)
         self.link.start()
         self.volume_timer.start(1000)
 
@@ -90,9 +118,10 @@ class Window(QMainWindow):
             self.volume["tries"] = 10
         self.volume["connected"] = connected
         if connected and self.volume["tries"]:
-            done, told = restore_saved_volume(self.settings)
+            done, told = self.ext.restore_saved_volume()
             self.volume["tries"] = 0 if done else self.volume["tries"] - 1
             if told and not self.volume["tries"]:
+                self.ext.note(told)
                 self.panel.note(told)
 
     def shut_down(self):
@@ -100,7 +129,7 @@ class Window(QMainWindow):
         if self.closed:
             return
         self.closed = True
-        for timer in (self.volume_timer, self.panel.timer, self.panel.panadapter.timer):
+        for timer in (self.volume_timer, self.tci_timer, self.panel.timer, self.panel.panadapter.timer):
             timer.stop()
         self.panel.radio.leave()
         self.stop_tci()

@@ -72,5 +72,7 @@ QTabBar::tab:selected {{ background: {c.ACCENT}; color: {c.ACCENT_INK}; }}
 
 QFrame#otherVfo {{ background: {c.INSET}; border: 1px solid {c.LINE}; }}
 QFrame#otherVfo[split="true"] {{ border: 1px solid {c.AMBER}; }}
+QGroupBox {{ border: 1px solid {c.LINE}; margin-top: 10px; padding-top: 6px; font-weight: bold; }}
+QGroupBox::title {{ subcontrol-origin: margin; left: 10px; color: {c.MUTED}; }}
 QToolTip {{ background: {c.TILE_HI}; color: {c.TEXT}; border: 1px solid {c.LINE}; }}
 """

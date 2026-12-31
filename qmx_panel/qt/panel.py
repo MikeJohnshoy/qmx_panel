@@ -15,7 +15,7 @@ from ..settings import Settings
 from .dialogs import FilterWindow, SaveMessageWindow, VfoWindow, ask
 from .panadapter import PanadapterView, check
 from .style import mono, set_property
-from .widgets import ClickLabel, Combo, FreqDisplay, SegmentMeter, button, label
+from .widgets import ClickLabel, Combo, FreqDisplay, SegmentMeter, button, label, plain
 
 CW_MODES = (3, 7)                        # CW and CWR
 SSB_MODES = (1, 2)                       # MD: LSB, USB
@@ -528,7 +528,7 @@ class PanelView(QWidget):
 
     def _show_send(self):
         for b, (name, _sent) in zip(self.macro_btns, self.settings["macros"]):
-            _text(b, name)
+            _text(b, plain(name))
         for b in self.send_btns:
             _enable(b, self.tx_ok)
 
