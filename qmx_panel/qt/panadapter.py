@@ -35,11 +35,17 @@ class Canvas(QWidget):
     def sizeHint(self):
         return QSize(engine.WIDTH, LABEL_H + PICTURE_H)
 
-    def resizeEvent(self, e):
-        if e.size().width() != self.radio.width:
-            self.radio.resize(e.size().width())
+    def fit(self):
+        """Have the picture made for this space at the screen's own resolution,
+        which changes with the window and between screens."""
+        width, scale = self.width(), self.devicePixelRatioF()
+        if (width, scale) != (self.radio.width, self.radio.scale):
+            self.radio.resize(width, scale)
             self.image = None
             self.update()
+
+    def resizeEvent(self, _e):
+        self.fit()
 
     def mousePressEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton and e.position().y() >= LABEL_H:
@@ -58,13 +64,18 @@ class Canvas(QWidget):
         if img is None or not self.radio.on:
             return
         h, w = img.shape[:2]
+        scale = self.radio.scale
+        width = self.radio.width
         data = img.tobytes()             # kept until drawn: the QImage does not copy it
-        p.drawImage(0, LABEL_H, QImage(data, w, h, 3 * w, QImage.Format.Format_RGB888))
+        picture = QImage(data, w, h, 3 * w, QImage.Format.Format_RGB888)
+        picture.setDevicePixelRatio(scale)   # one picture pixel to each screen pixel
+        p.drawImage(0, LABEL_H, picture)
         p.setFont(ui(8))
         for x, text in self.radio.ticks():
+            x = round(x)
             p.setPen(QColor(c.LINE))
             p.drawLine(x, LABEL_H - 4, x, LABEL_H + engine.TRACE_H)
-            if 20 <= x <= w - 20:        # a label at the edge would be cut off
+            if 20 <= x <= width - 20:        # a label at the edge would be cut off
                 p.setPen(QColor(c.MUTED))
                 p.drawText(x - 40, 0, 80, LABEL_H - 4, Qt.AlignmentFlag.AlignCenter, text)
         p.setFont(ui(9, bold=True))
@@ -72,7 +83,7 @@ class Canvas(QWidget):
             p.setPen(QColor(c.AMBER if m.color == "tx" else c.RIT_GREEN))
             p.drawLine(m.x, LABEL_H, m.x, LABEL_H + PICTURE_H)
             if m.label:
-                p.drawText(min(m.x + 4, w - 24), LABEL_H + 14 + 14 * m.row, m.label)
+                p.drawText(min(m.x + 4, width - 24), LABEL_H + 14 + 14 * m.row, m.label)
 
 
 class PanadapterView(QWidget):
@@ -147,6 +158,7 @@ class PanadapterView(QWidget):
         self.msg_lbl.setText(self.radio.msg)
 
     def tick(self):
+        self.canvas.fit()
         img = self.radio.tick()
         if img is not None:
             self.canvas.image = img
