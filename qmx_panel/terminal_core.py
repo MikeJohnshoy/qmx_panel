@@ -1,4 +1,4 @@
-"""The terminal tab's logic, without Tk: open/close the QMX terminal, forward
+"""The terminal tab's logic, with no screen code: open/close the QMX terminal, forward
 keys (with the transmit guard), keep the screen, idle watchdog, transcripts."""
 import threading
 import time
@@ -17,7 +17,7 @@ _SPECIAL = {"Up": UP, "Down": DOWN, "Left": LEFT, "Right": RIGHT,
 
 
 def key_to_bytes(keysym, char, ctrl=False):
-    """Tk key event -> bytes for the radio, or None. Backspace is 0x7F (the
+    """A key press (its name and character) -> bytes for the radio, or None. Backspace is 0x7F (the
     radio ignores 0x08). Only Ctrl-Q is passed as a control key."""
     if keysym in _SPECIAL:
         return _SPECIAL[keysym]

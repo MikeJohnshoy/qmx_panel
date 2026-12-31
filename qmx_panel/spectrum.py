@@ -1,4 +1,4 @@
-"""Spectrum and waterfall from the QMX+ I/Q stream. No audio and no Tk in here.
+"""Spectrum and waterfall from the QMX+ I/Q stream. No audio and no screen code in here.
 
 In I/Q mode (Q9 1) the USB sound card sends the receiver's complex baseband at
 48 ksps: I on the left channel, Q on the right. The radio's dial frequency
@@ -185,12 +185,6 @@ def trace_rgb(levels, height, shade=None, peak=None, thick=1):
         img[on] = PEAK
     img[(rows >= top[None, :]) & (rows < top[None, :] + thick)] = LINE
     return img
-
-
-def ppm(img):
-    """A binary PPM image, which Tk's PhotoImage reads from data."""
-    h, w = img.shape[:2]
-    return b"P6\n%d %d\n255\n" % (w, h) + np.ascontiguousarray(img).tobytes()
 
 
 def passband_marker(mode, width_hz, pitch_hz):
