@@ -163,10 +163,10 @@ LINE = (143, 211, 244)
 PEAK = (72, 132, 196)
 
 
-def trace_rgb(levels, height, shade=None, peak=None):
+def trace_rgb(levels, height, shade=None, peak=None, thick=1):
     """The spectrum as a filled trace. shade = (first column, last column) gets
     a lighter background (the receive passband). peak is a second set of levels
-    drawn as a line."""
+    drawn as a line. Both lines are thick pixels."""
     width = len(levels)
     img = np.empty((height, width, 3), dtype=np.uint8)
     img[:] = BACK
@@ -180,10 +180,10 @@ def trace_rgb(levels, height, shade=None, peak=None):
     if peak is not None:
         high = np.round((1.0 - np.asarray(peak)) * (height - 1)).astype(int)
         prev = np.concatenate((high[:1], high[:-1]))        # join the steps into one line
-        on = (rows >= np.minimum(high, prev)[None, :]) & (rows <= np.maximum(high, prev)[None, :])
+        on = (rows >= np.minimum(high, prev)[None, :]) & (rows < np.maximum(high, prev)[None, :] + thick)
         on &= (np.asarray(peak) > 0)[None, :]
         img[on] = PEAK
-    img[rows == top[None, :]] = LINE
+    img[(rows >= top[None, :]) & (rows < top[None, :] + thick)] = LINE
     return img
 
 
@@ -253,7 +253,11 @@ class Display:
 
     def __init__(self, width=640, trace_height=110, fall_height=150, view=DEFAULT_VIEW):
         self.width, self.trace_height, self.fall_height = width, trace_height, fall_height
+        self.base_trace, self.base_fall = trace_height, fall_height
         self.view = view
+        self.rows_per_frame = 1.0              # waterfall rows each frame adds, a fraction carries over
+        self.row_due = 0.0
+        self.thick = 1                         # the width of the trace's lines
         self.level = AutoLevel()
         self.fall = Waterfall(width, fall_height)
         self.trace = None                      # the smoothed levels, one per column
@@ -290,10 +294,14 @@ class Display:
             self.view = name
             self.clear()
 
-    def resize(self, width):
-        """Draw width columns from now on (the waterfall starts again)."""
-        if width != self.width:
-            self.width = width
+    def resize(self, width, scale=1.0):
+        """Draw width columns from now on, with the heights, the line width and the
+        waterfall's speed scale times their usual size (the waterfall starts again)."""
+        trace, fall = round(self.base_trace * scale), round(self.base_fall * scale)
+        if (width, trace, fall) != (self.width, self.trace_height, self.fall_height):
+            self.width, self.trace_height, self.fall_height = width, trace, fall
+            self.rows_per_frame, self.row_due = scale, 0.0
+            self.thick = max(1, round(scale))
             self.fall = Waterfall(width, self.fall_height)
             self.trace = None
             self.peak = None
@@ -319,12 +327,15 @@ class Display:
                 levels[covered] = self.level.levels(px[covered])
             self.trace = levels if self.trace is None else smoothing * self.trace + (1 - smoothing) * levels
             self.peak = levels if self.peak is None else np.maximum(levels, self.peak - PEAK_FALL)
-            self.fall.push(levels)
+            self.row_due += self.rows_per_frame
+            while self.row_due >= 1.0:
+                self.fall.push(levels)
+                self.row_due -= 1.0
         trace = self.trace if self.trace is not None else np.zeros(self.width)
         band = passband_marker(mode, width_hz, pitch_hz)
         band = (band[0] + rit_hz, band[1] + rit_hz)         # the radio listens at the receive frequency
         shade = (axis_to_pixel(band[0], self.width, lo, hi), axis_to_pixel(band[1], self.width, lo, hi))
-        top = trace_rgb(trace, self.trace_height, shade, self.peak if self.show_peak else None)
+        top = trace_rgb(trace, self.trace_height, shade, self.peak if self.show_peak else None, self.thick)
         return np.vstack((top, self.fall.rgb()))
 
     def dial_column(self, mode, cw_offset_hz):
@@ -342,8 +353,8 @@ class Display:
         lo, hi = self.span_for(mode, cw_offset_hz)
         return pixel_to_axis(x, self.width, lo, hi)
 
-    def ticks(self, dial_hz, mode, cw_offset_hz):
+    def ticks(self, dial_hz, mode, cw_offset_hz, min_px=70):
         """Frequency marks for the signals shown: a signal on the dial frequency
         is labelled with the dial frequency, in CW too."""
         lo, hi = self.span_for(mode, cw_offset_hz)
-        return ticks(dial_hz - tune_shift(mode, cw_offset_hz), lo, hi, self.width)
+        return ticks(dial_hz - tune_shift(mode, cw_offset_hz), lo, hi, self.width, min_px)

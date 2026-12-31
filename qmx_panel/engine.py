@@ -17,6 +17,8 @@ TICK_MS = 60
 TRACE_H = 110
 FALL_H = 155
 WIDTH = 860                              # the starting width; the window then sets it
+# Widths, heights and columns are in the window's units. The picture itself has
+# "scale" times as many pixels, one for each pixel of the screen.
 MIN_WIDTH, MAX_WIDTH = 400, 1800
 STALE_S = 1.0                            # no frames for this long: say so
 RETRY_S = 2.5                            # wait this long before asking the radio or the capture again
@@ -46,6 +48,7 @@ class RadioAudio:
         self.tune_rx = tune_rx           # called with a receive frequency in Hz when RIT is on
         self.capture = capture or IqCapture()
         self.width = WIDTH
+        self.scale = 1.0                 # screen pixels for each of the window's units
         self.display = spectrum.Display(WIDTH, TRACE_H, FALL_H)
         self.demod = Demodulator()
         self.audio = AudioOut()
@@ -194,18 +197,24 @@ class RadioAudio:
         self.display.set_view(name)
         self.capture.spectrum.set_nfft(spectrum.VIEW_NFFT.get(name, spectrum.NFFT))
 
-    def resize(self, width):
-        """Make pictures this wide from now on. Returns the width used."""
+    def resize(self, width, scale=1.0):
+        """Make pictures for a space this wide, on a screen with scale pixels to
+        each unit, from now on. Returns the width used."""
         self.width = min(max(width, MIN_WIDTH), MAX_WIDTH)
-        self.display.resize(self.width)
+        self.scale = scale
+        self.display.resize(round(self.width * scale), scale)
         return self.width
+
+    def _column(self, x):
+        """The picture's pixel column at x in the window."""
+        return x * self.scale
 
     def set_peak(self, on):
         self.display.show_peak = on
 
     # ---- pointing at the picture
     def _axis_dial(self, x, st):
-        axis = self.display.axis_at(x, st.mode, st.cw_offset)
+        axis = self.display.axis_at(self._column(x), st.mode, st.cw_offset)
         return spectrum.click_to_dial(st.freq, axis, st.mode, st.cw_offset)
 
     def hover(self, x):
@@ -221,7 +230,7 @@ class RadioAudio:
             return
         self.spot_pending = None         # a new click replaces one still waiting
         if self.spot_on and st.mode in (spectrum.MODE_CW, spectrum.MODE_CWR):
-            axis = self.display.axis_at(x, st.mode, st.cw_offset)
+            axis = self.display.axis_at(self._column(x), st.mode, st.cw_offset)
             lo, hi = spectrum.view_range(self.display.view)
             half = min(max(8 * (hi - lo) / self.width, SPOT_HALF_HZ[0]), SPOT_HALF_HZ[1])
             self.spot_pending = (axis, half, (st.freq, rit_of(st)), time.monotonic() + SPOT_WAIT_S)
@@ -311,9 +320,15 @@ class RadioAudio:
     def ticks(self):
         """(column, label) for the frequency marks."""
         st = self.link.status()
-        return [] if st.freq is None else self.display.ticks(st.freq, st.mode, st.cw_offset)
+        if st.freq is None:
+            return []
+        return [(x / self.scale, text) for x, text in
+                self.display.ticks(st.freq, st.mode, st.cw_offset, min_px=70 * self.scale)]
 
     def markers(self):
+        return [Marker(round(m.x / self.scale), m.color, m.label, m.row) for m in self._markers()]
+
+    def _markers(self):
         st = self.link.status()
         if st.freq is None:
             return []
@@ -321,15 +336,15 @@ class RadioAudio:
         rit = rit_of(st)
         split = st.vfo == "S" and st.vfo_b is not None
         x = self.display.dial_column(st.mode, st.cw_offset)
-        if 0 <= x <= self.width:
+        if 0 <= x <= self.display.width:
             # "tx" marks the transmit frequency. In split that is VFO B, and the dial (VFO A) only receives.
             out.append(Marker(x, "rx" if split else "tx", "RX" if split and st.vfo_b != st.freq else ""))
         if split:
             x = self.display.rx_column(st.mode, st.cw_offset, st.vfo_b - st.freq)
-            if 0 <= x <= self.width:
+            if 0 <= x <= self.display.width:
                 out.append(Marker(x, "tx", "TX", row=1))
         if rit:
             x = self.display.rx_column(st.mode, st.cw_offset, rit)
-            if 0 <= x <= self.width:
+            if 0 <= x <= self.display.width:
                 out.append(Marker(x, "rx", "RX"))
         return out
