@@ -175,8 +175,9 @@ Decisions:
 
 Built on the I/Q stream (`Q9 1;`). It runs whenever the radio is connected; the
 mode found at the start is put back when the Terminal tab is opened or the window
-is closed. `spectrum.py` holds the arithmetic (no Tk, no audio), `iq.py` the
-capture, `panadapter.py` the widget.
+is closed. `spectrum.py` holds the arithmetic, `iq.py` the capture, `engine.py`
+what goes on behind the picture (listening, TCI audio, SPOT, the I/Q switch; no
+screen code), `qt/panadapter.py` the widget.
 
 - **Capture:** 48 ksps complex baseband (I left, Q right), centered so that the
   receive frequency is at +12 kHz: it covers 36 kHz below to 12 kHz above the
@@ -288,13 +289,17 @@ capture, `panadapter.py` the widget.
 
 ## 6. Language
 
-**Proposal: Python.** With the QMX+ doing the radio work, qmx_panel is mostly
-serial, audio, network and display code. rigctl_panel.py is already Python and
-Tk, and numpy is enough for the FFT and the phase B filters.
+**Python.** With the QMX+ doing the radio work, qmx_panel is mostly serial,
+audio, network and display code, and numpy is enough for the FFT and the filters.
 
-Libraries: tkinter, numpy, pyserial, sounddevice. TCI's WebSocket layer can come
-from a library or be a port of `tci_ws.c`. PyInstaller can later make a single
-`.exe`.
+The window is drawn with PySide6 (Qt), for finer control of layout and drawing.
+Screen code lives in `qmx_panel/qt/`; everything else has none, so it can be
+tested without a display. The Radio tab is in Qt. The Terminal and Extensions
+tabs are still the tkinter ones on `main`; they are ported next, and the branch
+is merged when the Qt window has proved itself on the radio.
+
+Libraries: PySide6, numpy, pyserial, sounddevice, pyte, pycaw. PyInstaller can
+later make a single `.exe`.
 
 The cost: maxibitx's C filters and decoder are not reused directly.
 
@@ -305,8 +310,9 @@ qmx_panel/
   README.md  LICENSE  requirements.txt  .gitattributes  .gitignore
   design_studies/  this study
   qmx_panel/       radio.py link.py term.py terminal_core.py terminal_view.py tx_guard.py
-                   panel_view.py panadapter.py spectrum.py iq.py demod.py audio_out.py
-                   extensions_view.py settings.py winvolume.py theme.py bands.py
+                   engine.py spectrum.py iq.py demod.py audio_out.py startup.py
+                   settings.py winvolume.py colors.py bands.py
+                   qt/ (app.py panel.py panadapter.py widgets.py dialogs.py style.py)
                    tci.py tci_audio.py ws.py
                    menu_model.py menu_reader.py menu_edit.py settings_view.py (menu
                    outline reader and editor, not shown in the window)
