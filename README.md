@@ -14,12 +14,6 @@ Tune and several FT8 cycles into a dummy load with good power), Log4OM over TCI,
 VFO A and B, CW send and macros, and the radio's presets and messages. Not yet
 checked: the transmit frequency in split. JTDX is untried.
 
-## This branch: the window in PySide6
-
-This branch draws the window with PySide6 (Qt). All three tabs are in place and
-follow the descriptions below. It uses the same settings file as `main`. Run only
-one of the two at a time.
-
 ## Radio tab
 
     py -m pip install -r requirements.txt     (once, and after an update that adds a package)
