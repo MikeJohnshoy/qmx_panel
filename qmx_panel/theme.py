@@ -3,13 +3,8 @@ dark navy ground, blue accent, amber and red for warnings and TX."""
 from tkinter import font as tkfont
 from tkinter import ttk
 
-from .colors import (ACCENT, ACCENT_INK, AMBER, DIM, GROUND, INSET, LINE, MONO_FAMILIES, MUTED, PANEL,
+from .colors import (ACCENT, ANSI, ACCENT_INK, AMBER, DIM, GROUND, INSET, LINE, MONO_FAMILIES, MUTED, PANEL,
                      RIT_GREEN, TEXT, TILE, TILE_HI, TRACE, TX_RED, UI_FAMILIES)
-
-ANSI = {"black": INSET, "red": TX_RED, "green": RIT_GREEN, "brown": AMBER,
-        "yellow": AMBER, "blue": ACCENT, "magenta": "#C58AF9", "cyan": TRACE,
-        "white": TEXT, "default": TEXT}
-
 
 def pick_family(candidates, fallback):
     have = set(tkfont.families())
