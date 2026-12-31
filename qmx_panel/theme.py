@@ -66,6 +66,9 @@ def setup_style(root):
                 font=(ui, 11, "bold"))
     s.map("TNotebook.Tab", background=[("selected", ACCENT)],
           foreground=[("disabled", DIM), ("selected", ACCENT_INK)])
+    s.configure("Vertical.TScrollbar", background=TILE, troughcolor=INSET, bordercolor=INSET,
+                arrowcolor=TEXT, lightcolor=TILE, darkcolor=TILE)
+    s.map("Vertical.TScrollbar", background=[("active", TILE_HI)])
     s.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=TEXT,
                 rowheight=24, borderwidth=0)
     s.configure("Treeview.Heading", background=TILE, foreground=TEXT)

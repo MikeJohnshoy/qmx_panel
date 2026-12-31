@@ -49,7 +49,7 @@ class PanelView(ttk.Frame):
         mono = theme.pick_family(theme.MONO_FAMILIES, "TkFixedFont")
 
         top = ttk.Frame(self)
-        top.pack(fill="x", padx=12, pady=(12, 4))
+        top.pack(fill="x", padx=12, pady=(6, 4))
         side = ttk.Frame(top)
         side.pack(side="left", anchor="n")
         self.band_var = tk.StringVar()
@@ -94,7 +94,7 @@ class PanelView(ttk.Frame):
         self.clicked_vfo = None              # (the VFO that line showed, the one before) at the click
 
         right = ttk.Frame(middle)
-        right.grid(row=0, column=2, rowspan=2, sticky="nw", padx=(12, 0))
+        right.grid(row=0, column=2, rowspan=3, sticky="nw", padx=(12, 0))
         keys = ttk.Frame(right)
         keys.pack(anchor="w")
         self.vfo_btns = {}
@@ -107,12 +107,12 @@ class PanelView(ttk.Frame):
                                             ("Swap", self.link.swap_vfos))):
             ttk.Button(keys, text=text, width=7, command=action).grid(row=1, column=c, padx=2, sticky="ew")
 
-        rit = ttk.Frame(right)
-        rit.pack(anchor="w", pady=(6, 0))
+        rit = ttk.Frame(middle)              # under the two frequencies
+        rit.grid(row=2, column=0, columnspan=2, pady=(6, 0))
         ttk.Label(rit, text="RIT", style="Muted.TLabel").pack(side="left")
         minus = ttk.Button(rit, text="-", width=3, command=lambda: self.rit_step(-1))
         minus.pack(side="left", padx=(8, 2))
-        self.rit_lbl = tk.Label(rit, cursor="hand2", text="-", font=(mono, 18, "bold"), width=8, anchor="e",
+        self.rit_lbl = tk.Label(rit, cursor="hand2", text="-", font=(mono, 18, "bold"), width=8, anchor="center",
                                 bg=theme.INSET, fg=theme.DIM, padx=6)
         self.rit_lbl.pack(side="left", padx=2)
         self.rit_lbl.bind("<Button-1>", lambda _e: self.rit_clear())
@@ -138,6 +138,9 @@ class PanelView(ttk.Frame):
         self.state_lbl = tk.Label(power, text="", font=(mono, 18, "bold"), width=6,
                                   bg=theme.GROUND, fg=theme.MUTED)
         self.state_lbl.pack(pady=(6, 0))
+        self.tx_lbl = tk.Label(power, text="", font=(mono, 13), width=9, height=2,   # while transmitting
+                               bg=theme.GROUND, fg=theme.TX_RED)
+        self.tx_lbl.pack()
 
         self.event_seen = 0                  # the last event from the link that was shown
         self.winfo_toplevel().bind("<Escape>", self._escape, add="+")
@@ -155,8 +158,6 @@ class PanelView(ttk.Frame):
         self.sm_bar.pack(side="left", padx=8)
         self.sm_lbl = ttk.Label(row, text="-", width=10, font=(mono, 13))
         self.sm_lbl.pack(side="left")
-        self.tx_lbl = ttk.Label(row, text="", font=(mono, 13))
-        self.tx_lbl.pack(side="left", padx=16)
         self.filter_lbl = ttk.Label(row, text="-", font=(mono, 13))
         self.filter_lbl.pack(side="right")
         ttk.Label(row, text="Filter", style="Muted.TLabel").pack(side="right", padx=(16, 6))
@@ -194,9 +195,12 @@ class PanelView(ttk.Frame):
 
         self.decode_box = ttk.Frame(self)           # the radio's CW decoder, in CW and CWR
         ttk.Label(self.decode_box, text="CW decode", style="Muted.TLabel").pack(side="left", anchor="n")
-        self.decode_txt = tk.Text(self.decode_box, height=2, wrap="word", state="disabled", bg=theme.INSET,
+        self.decode_txt = tk.Text(self.decode_box, height=3, wrap="word", state="disabled", bg=theme.INSET,
                                   fg=theme.TRACE, relief="flat", highlightthickness=0, font=(mono, 12))
-        self.decode_txt.pack(side="left", fill="x", expand=True, padx=8)
+        self.decode_txt.pack(side="left", fill="x", expand=True, padx=(8, 0))
+        scroll = ttk.Scrollbar(self.decode_box, orient="vertical", command=self.decode_txt.yview)
+        scroll.pack(side="left", fill="y", padx=(0, 8))
+        self.decode_txt.config(yscrollcommand=scroll.set)
         ttk.Button(self.decode_box, text="Clear", width=6, command=self._decode_clear).pack(side="left", anchor="n")
         self.decode_shown = ""
 
@@ -573,13 +577,20 @@ class PanelView(ttk.Frame):
         self._show_decoded("")
 
     def _show_decoded(self, text):
-        if text == self.decode_shown:
+        """Add what is new and drop what the link no longer keeps. The view follows
+        the newest text unless the operator has scrolled back."""
+        shown = self.decode_shown
+        if text == shown:
             return
         self.decode_shown = text
+        dropped = next(k for k in range(len(shown) + 1) if text.startswith(shown[k:]))
+        following = self.decode_txt.yview()[1] >= 0.999
         self.decode_txt.config(state="normal")
-        self.decode_txt.delete("1.0", "end")
-        self.decode_txt.insert("end", text)
-        self.decode_txt.see("end")
+        if dropped:
+            self.decode_txt.delete("1.0", f"1.0+{dropped}c")
+        self.decode_txt.insert("end-1c", text[len(shown) - dropped:])
+        if following:
+            self.decode_txt.see("end")
         self.decode_txt.config(state="disabled")
 
     def _keyer_chosen(self, _event=None):
@@ -757,9 +768,9 @@ class PanelView(ttk.Frame):
         if st.tx:
             p = "-" if st.power_w is None else f"{st.power_w:.1f} W"
             r = "-" if st.swr is None else f"{st.swr:.2f}"
-            self.tx_lbl.config(text=f"Power {p}   SWR {r}", foreground=theme.TX_RED)
+            self.tx_lbl.config(text=f"{p}\nSWR {r}")
         else:
-            self.tx_lbl.config(text="", foreground=theme.TEXT)
+            self.tx_lbl.config(text="")
         if self.tci:
             self.tci_var.set(self.tci.describe())
         if time.monotonic() >= self.note_until:
