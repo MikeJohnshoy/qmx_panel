@@ -3,4 +3,3 @@ pyserial
 sounddevice
 pyte
 pycaw>=20260927; sys_platform == "win32"
-PySide6-Essentials

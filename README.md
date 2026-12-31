@@ -14,14 +14,6 @@ Tune and several FT8 cycles into a dummy load with good power), Log4OM over TCI,
 VFO A and B, CW send and macros, and the radio's presets and messages. Not yet
 checked: the transmit frequency in split. JTDX is untried.
 
-## This branch: the window in PySide6
-
-This branch draws the window with PySide6 (Qt). The **Radio** tab is in place and
-follows the description below. The **Terminal** and **Extensions** tabs are not in
-this window yet: use the `main` branch for those. What was saved on the Extensions
-tab (sound devices, QMX volume, TCI settings, CW macros) is used here too, from the
-same settings file. Run only one of the two at a time.
-
 ## Radio tab
 
     py -m pip install -r requirements.txt     (once, and after an update that adds a package)
@@ -258,8 +250,8 @@ audio through DirectSound, WSJT-X on TCI audio.
 - Safety: Enter on rows that transmit (sweeps, PA mod, SSB Cal, ADC I/Q, Beacon)
   and the `t`/`p` keys on the Diagnostics screen are refused. Use a dummy load for
   any radio test you run yourself.
-- The colours and fonts come from `qmx_panel/colors.py`, matching maxibitx's
-  rigctl_panel.
+- The look (colours, fonts, ttk "clam" style) comes from `qmx_panel/theme.py`,
+  copied from maxibitx's rigctl_panel.
 - Checked on a real QMX+ (firmware 1_04_010).
 - Run the tests with `py -m unittest discover -s tests`. The plan is in
 [the design study](design_studies/qmx_panel_design_study.md).
