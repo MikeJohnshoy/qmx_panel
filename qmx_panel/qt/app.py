@@ -1,5 +1,5 @@
-"""The Qt window: the Radio and Extensions tabs. The Terminal tab is not in it
-yet."""
+"""The Qt window: the Radio, Terminal and Extensions tabs. The serial port has
+one user at a time: the CAT link stops while the Terminal tab is shown."""
 import argparse
 import sys
 from pathlib import Path
@@ -15,7 +15,7 @@ from ..tci import TciServer, qmx_tx_player
 from .extensions import ExtensionsView
 from .panel import PanelView
 from .style import SHEET, ui
-from .widgets import label
+from .terminal import TerminalView
 
 LOG_DIR = Path.home() / ".qmx_panel" / "last_read"
 
@@ -40,12 +40,12 @@ class Window(QMainWindow):
                                listen_device=self.devices["listen_device"], settings=self.settings)
         self.panel.radio.capture.choice = self.devices["iq_device"]
 
+        self.term = TerminalView(port)
         self.ext = ExtensionsView(self.settings, self.apply_device, self.apply_tci)
         tabs = QTabWidget()
+        tabs.tabBar().setFocusPolicy(Qt.FocusPolicy.NoFocus)     # arrow keys must not change tabs
         tabs.addTab(self.panel, "Radio")
-        note = label("The Terminal tab is not ported to Qt yet. It is on the main branch.", muted=True)
-        note.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        tabs.addTab(note, "Terminal")
+        tabs.addTab(self.term, "Terminal")
         tabs.addTab(self.ext, "Extensions")
         tabs.currentChanged.connect(self.tab_changed)
         self.setCentralWidget(tabs)
@@ -57,7 +57,20 @@ class Window(QMainWindow):
         QTimer.singleShot(200, self.at_start)
 
     def tab_changed(self, _index):
-        if self.centralWidget().currentWidget() is self.ext:
+        """Hand the serial port to the tab now shown."""
+        shown = self.centralWidget().currentWidget()
+        if self.closed:
+            return
+        if shown is self.term:
+            for window in (self.panel.vfo_window, self.panel.filter_win, self.panel.save_win):
+                if window is not None:
+                    window.close()
+            self.panel.radio.leave()
+            self.link.stop()
+        else:
+            self.term.close_terminal("Left the Terminal tab.")
+            self.link.start()
+        if shown is self.ext:
             self.ext.load_devices()
             self.ext.show_volume()
 
@@ -107,7 +120,7 @@ class Window(QMainWindow):
         self.start_tci()
         self.show_tci()
         self.tci_timer.start(1000)
-        self.link.start()
+        self.tab_changed(None)
         self.volume_timer.start(1000)
 
     def watch_volume(self):
@@ -129,11 +142,12 @@ class Window(QMainWindow):
         if self.closed:
             return
         self.closed = True
-        for timer in (self.volume_timer, self.tci_timer, self.panel.timer, self.panel.panadapter.timer):
+        for timer in (self.volume_timer, self.tci_timer, self.term.timer, self.panel.timer, self.panel.panadapter.timer):
             timer.stop()
         self.panel.radio.leave()
         self.stop_tci()
         self.link.stop()
+        self.term.close_terminal("Window closed.")
 
     def power_off(self):
         self.panel.set_allow_tx(False)
