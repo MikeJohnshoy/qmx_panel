@@ -294,8 +294,7 @@ audio, network and display code, and numpy is enough for the FFT and the filters
 
 The window is drawn with PySide6 (Qt), for finer control of layout and drawing.
 Screen code lives in `qmx_panel/qt/`; everything else has none, so it can be
-tested without a display. All three tabs are in Qt. The `main` branch keeps the
-tkinter window; the branch is merged when the Qt window has proved itself on the radio.
+tested without a display.
 
 Libraries: PySide6, numpy, pyserial, sounddevice, pyte, pycaw. PyInstaller can
 later make a single `.exe`.
@@ -314,7 +313,7 @@ qmx_panel/
                    qt/ (app.py panel.py panadapter.py terminal.py extensions.py widgets.py
                    dialogs.py style.py)
                    tci.py tci_audio.py ws.py
-                   menu_model.py menu_reader.py menu_edit.py settings_view.py (menu
+                   menu_model.py menu_reader.py menu_edit.py (menu
                    outline reader and editor, not shown in the window)
   tests/           fake_qmx.py (CAT and terminal menus), test_*.py, data/
   tools/           qmx_bench.py  qmx_term_capture.py
