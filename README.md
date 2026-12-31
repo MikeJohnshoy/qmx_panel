@@ -16,10 +16,9 @@ checked: the transmit frequency in split. JTDX is untried.
 
 ## This branch: the window in PySide6
 
-This branch draws the window with PySide6 (Qt). The **Radio** and **Extensions**
-tabs are in place and follow the descriptions below. The **Terminal** tab is not in
-this window yet: use the `main` branch for it. Both branches use the same settings
-file. Run only one of the two at a time.
+This branch draws the window with PySide6 (Qt). All three tabs are in place and
+follow the descriptions below. It uses the same settings file as `main`. Run only
+one of the two at a time.
 
 ## Radio tab
 
