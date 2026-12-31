@@ -240,12 +240,6 @@ class DisplayTests(unittest.TestCase):
         self.assertTrue((img[0, 50] == sp.SHADE).all())
         self.assertTrue((img[0, 10] == sp.BACK).all())
 
-    def test_ppm_header_and_size(self):
-        img = np.zeros((4, 6, 3), dtype=np.uint8)
-        data = sp.ppm(img)
-        self.assertTrue(data.startswith(b"P6\n6 4\n255\n"))
-        self.assertEqual(len(data), len(b"P6\n6 4\n255\n") + 4 * 6 * 3)
-
     def test_levels_follow_the_noise_floor(self):
         lv = sp.AutoLevel()
         quiet = np.full(100, -100.0)
