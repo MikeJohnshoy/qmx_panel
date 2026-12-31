@@ -35,7 +35,8 @@ checked: the transmit frequency in split. JTDX is untried.
   power knob. Closing the window leaves the radio on.
 - The S-meter, a bar of 16 segments for 0 to 80 dB with the radio's `SM` reading
   beside it (not calibrated), is right above the
-  spectrum, with power and SWR beside it while transmitting. In CW and CWR the
+  spectrum. Power and SWR show under the RX/TX indicator while
+  transmitting. In CW and CWR the
   **CW filter...** button is at the right of the same row. The panel polls the
   radio over CAT about 5 times a second.
 - Tune a digit of the frequency display on its own: point at a digit and turn the
@@ -48,7 +49,8 @@ checked: the transmit frequency in split. JTDX is untried.
   presets: double-click one to load it into that VFO, or select one and **Save VFO
   A** (or **B**) **here**, which asks first. Loading or going to a frequency closes
   the window, and so does Escape, which also stops CW.
-- RIT: the offset in Hz is shown between - and +. RIT is on whenever it is not
+- RIT: its row is under the two frequencies. The offset in Hz is shown
+  between - and +. RIT is on whenever it is not
   zero; there is no on/off box. - and + (or the mouse wheel over the offset) move it
   by the RIT step (1 Hz,
   10 Hz, 100 Hz, 500 Hz or 1 kHz, the radio's `RR` setting); a click on
@@ -83,8 +85,10 @@ checked: the transmit frequency in split. JTDX is untried.
   send the PC's microphone. Not yet tried on the radio.
 - In CW and CWR a "CW decode" box under the panadapter shows the text the QMX+ decodes
   (the radio's `TB` command; the panel reads it about every cycle while receiving, since
-  the radio's buffer holds 40 characters and drops more). The box keeps the newest 600
-  characters; Clear empties it. The radio's own decoder must be on (the CW Decoder row
+  the radio's buffer holds 40 characters and drops more). The box
+  is three lines tall and keeps the newest 4000 characters: scroll back with its
+  scroll bar or the mouse wheel. It follows new text only while you are at the
+  bottom. Clear empties it. The radio's own decoder must be on (the CW Decoder row
   in its CW menu); the panel does not change it.
 - I/Q panadapter: spectrum over waterfall from the radio's I/Q stream, on whenever
   the radio is connected. The panel sends `Q9 1;` to switch the radio's USB audio to
