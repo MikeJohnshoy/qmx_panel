@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fake_qmx import FakeQMX
 from qmx_panel.bands import band_ft8, band_of, format_frequency, parse_frequency
-from qmx_panel.link import ALLOWED, RadioLink
+from qmx_panel.link import ALLOWED, DECODED_KEEP, RadioLink
 
 
 class Fake(FakeQMX):
@@ -276,9 +276,10 @@ class DecodedCwTests(unittest.TestCase):
         link = started(f)
         try:
             self.assertTrue(wait_for(lambda: link.status().mode == 3))
-            f.tb = "A" * 800
+            link._set_status(decoded="x" * DECODED_KEEP)
+            f.tb = "A" * 80
             self.assertTrue(wait_for(lambda: f.tb == ""))
-            self.assertTrue(wait_for(lambda: len(link.status().decoded) == 600))
+            self.assertTrue(wait_for(lambda: link.status().decoded == "x" * (DECODED_KEEP - 80) + "A" * 80))
         finally:
             link.stop()
         self.assertFalse(ALLOWED.fullmatch("TB;"))
