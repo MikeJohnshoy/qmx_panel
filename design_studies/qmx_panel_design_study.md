@@ -294,9 +294,8 @@ audio, network and display code, and numpy is enough for the FFT and the filters
 
 The window is drawn with PySide6 (Qt), for finer control of layout and drawing.
 Screen code lives in `qmx_panel/qt/`; everything else has none, so it can be
-tested without a display. The Radio and Extensions tabs are in Qt. The Terminal
-tab is still the tkinter one on `main`; it is ported next, and the branch
-is merged when the Qt window has proved itself on the radio.
+tested without a display. All three tabs are in Qt. The `main` branch keeps the
+tkinter window; the branch is merged when the Qt window has proved itself on the radio.
 
 Libraries: PySide6, numpy, pyserial, sounddevice, pyte, pycaw. PyInstaller can
 later make a single `.exe`.
@@ -309,10 +308,11 @@ The cost: maxibitx's C filters and decoder are not reused directly.
 qmx_panel/
   README.md  LICENSE  requirements.txt  .gitattributes  .gitignore
   design_studies/  this study
-  qmx_panel/       radio.py link.py term.py terminal_core.py terminal_view.py tx_guard.py
+  qmx_panel/       radio.py link.py term.py terminal_core.py tx_guard.py
                    engine.py spectrum.py iq.py demod.py audio_out.py startup.py
                    settings.py winvolume.py colors.py bands.py
-                   qt/ (app.py panel.py panadapter.py extensions.py widgets.py dialogs.py style.py)
+                   qt/ (app.py panel.py panadapter.py terminal.py extensions.py widgets.py
+                   dialogs.py style.py)
                    tci.py tci_audio.py ws.py
                    menu_model.py menu_reader.py menu_edit.py settings_view.py (menu
                    outline reader and editor, not shown in the window)
