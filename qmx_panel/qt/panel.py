@@ -165,7 +165,7 @@ class PanelView(QWidget):
         o = QHBoxLayout(self.other_line)
         o.setContentsMargins(4, 1, 4, 1)
         self.other_name = label("B", font=mono(11, True), color=c.MUTED)
-        self.other_name.setFixedWidth(52)
+        self.other_name.setFixedWidth(60)
         self.other_name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         o.addWidget(self.other_name)
         self.other_disp = FreqDisplay(lambda place, d: self.digit_tune(self.other_vfo(), place, d), mono(18, True),
