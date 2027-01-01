@@ -19,7 +19,7 @@ from .bands import MAX_HZ, MIN_HZ
 # The only commands the panel sends. No CR or LF is ever sent (a CR switches
 # the port into terminal mode). MD 4, 8 and 9 are not offered: 8 starts SWR tune,
 # which transmits.
-MODES = {1: "LSB", 2: "USB", 3: "CW", 5: "AM", 6: "DIGI", 7: "CWR"}
+MODES = {1: "LSB", 2: "USB", 3: "CW", 7: "CWR", 5: "AM", 6: "DIGI"}
 WPM_MIN, WPM_MAX = 5, 60          # the panel offers these; the radio's own limits are not documented
 MIC_GAIN_MIN, MIC_GAIN_MAX = 0, 80        # dB, the range the panel offers
 KEYER_MODES = ("IAMBIC A", "IAMBIC B", "Ultimatic", "Straight")
