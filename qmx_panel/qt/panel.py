@@ -151,7 +151,7 @@ class PanelView(QWidget):
         self.vfo_name = label("VFO A", font=mono(11, True))
         self.vfo_use = label("", font=mono(11), muted=True)
         h.addStretch(1)  # space above
-            for w in (self.vfo_name, self.vfo_use):
+        for w in (self.vfo_name, self.vfo_use):
             w.setAlignment(Qt.AlignmentFlag.AlignRight)
             h.addWidget(w)
         h.addStretch(1)  # space below
