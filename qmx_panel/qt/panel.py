@@ -150,10 +150,11 @@ class PanelView(QWidget):
         h.setContentsMargins(0, 0, 0, 0)
         self.vfo_name = label("VFO A", font=mono(11, True))
         self.vfo_use = label("", font=mono(11), muted=True)
-        for w in (self.vfo_name, self.vfo_use):
+        h.addStretch(1)  # space above
+            for w in (self.vfo_name, self.vfo_use):
             w.setAlignment(Qt.AlignmentFlag.AlignRight)
             h.addWidget(w)
-        h.addStretch(1)
+        h.addStretch(1)  # space below
         head.setFixedWidth(64)
         middle.addWidget(head, 0, 0)
         self.big_disp = FreqDisplay(lambda place, d: self.digit_tune(self.rx_vfo(), place, d), mono(48, True),
