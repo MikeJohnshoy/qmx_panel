@@ -157,7 +157,7 @@ class PanelView(QWidget):
         h.addStretch(1)  # space below
         head.setFixedWidth(64)
         middle.addWidget(head, 0, 0)
-        self.big_disp = FreqDisplay(lambda place, d: self.digit_tune(self.rx_vfo(), place, d), mono(48, True),
+        self.big_disp = FreqDisplay(lambda place, d: self.digit_tune(self.rx_vfo(), place, d), mono(28, True),
                                     on_open=lambda: self.open_vfo(self.rx_vfo()))
         middle.addWidget(self.big_disp, 0, 1, Qt.AlignmentFlag.AlignLeft)
 
