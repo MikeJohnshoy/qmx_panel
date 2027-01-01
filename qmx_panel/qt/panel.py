@@ -110,7 +110,7 @@ class PanelView(QWidget):
         self.swap_timer.timeout.connect(lambda: self.choose_vfo(self.clicked_vfo[0]))
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 2, 12, 8)
+        lay.setContentsMargins(12, 6, 12, 8)
         lay.setSpacing(6)
         self._build_top(lay)
         self._build_panadapter(lay)
